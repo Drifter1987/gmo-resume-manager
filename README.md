@@ -34,8 +34,9 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
   a data reset, the export panel, the saved-version history, and the release notes and changelog.
 - **Readable and reachable** — a toast is announced as a live region, every note under a field is read
   out with that field, a section change moves focus to the panel and names it, a line the regulations
-  check marks opens with Enter, the scoring guide keeps focus inside itself while it is open, and the
-  small controls grow to a finger on a phone.
+  check marks opens with Enter, the scoring guide keeps focus inside itself while it is open, Escape
+  returns focus to the button that opened the region menu, and the small controls grow to a finger on a
+  phone.
 - **Saved state at a glance** — the dock's status line says what is saved; on a phone and a tablet, where
   that line is hidden, the Save button carries a dot instead: green once saved, amber while there are
   unsaved changes. The issues tally shortens to a count ("3 issues · 1 serious") on a small screen.
@@ -98,8 +99,10 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
   market says something else; wording that may legitimately differ is a quiet note. Turning sync back on
   keeps the other markets' texts instead of deleting them, says it keeps them, and brings them back when
   sync goes off again. The region menu shows a dot per market — editing here, its own text, the same text,
-  or not started — and carries the two explicit actions: copy this text to every region, or discard the
-  kept texts. Per-region texts travel inside every export and the full backup.
+  or not started — and carries one action at a time: while sync is off, copy this text to every region,
+  which asks first because it replaces the text those markets are working from; while sync is on, discard
+  the copies it kept, which loses nothing on screen. Per-region texts travel inside every export and the
+  full backup.
 - **Context-aware checks** — free text is read for what it states, not for words that appear in it:
   "open to relocation" is not a nationality, "citizen developer" is not a passport, "single-page
   application" is not a marital status, "Chinese wall" is not a Chinese passport. The nationality list runs
@@ -168,8 +171,11 @@ npm run test:e2e   # Playwright against the built app
 
 `npm run test:e2e` builds the app, serves it and drives it in Chromium: a first load with no console
 error, importing a full backup, the per-market note under the summary, the export and import suite, a
-PDF taken out and read back, and the JSON export keeping every market text. CI runs the type check and
-the suite before it builds and deploys, so a broken editor or a lost export stops the deploy.
+PDF taken out and read back, the JSON export keeping every market text, a market keeping the text you
+leave it and getting it back, the region menu's one action for each state of the switch, the count on
+the region button, copying one text across asking first, and Escape returning to the button that
+opened the menu. CI runs the type check and the suite before it builds and deploys, so a broken
+editor or a lost export stops the deploy.
 
 The preview server is pinned to `127.0.0.1:4173` on both sides, in `package.json` and in
 `playwright.config.ts`. Not for a network reason: Vite's preview listens on `localhost`, which a runner

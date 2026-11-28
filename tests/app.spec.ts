@@ -164,3 +164,90 @@ test('the JSON export keeps every market text', async ({ page }) => {
   expect(exported.data?.settings?.region).toBe('us');
   expect(exported.data?.regions?.gcc?.profile?.summary).toBe(fixture.data?.regions?.gcc?.profile?.summary);
 });
+
+
+/* --- the region menu: one action at a time, and the text you leave kept --- */
+
+async function openRegionMenu(page: Page): Promise<void> {
+  await page.locator('#region-btn').click();
+  await expect(page.locator('#region-menu')).toBeVisible();
+}
+
+test('the market you leave keeps its own text, and it comes back', async ({ page }) => {
+  await importFixture(page);
+  const summary = page.locator('[data-path="profile.summary"]');
+  await expect(summary).toHaveValue('US summary text, written for the market on screen.');
+
+  /* Sync is off in the fixture, so switching market stores the text being left and loads
+     the one being opened. Without that, the GCC text below would never appear, and going
+     back would lose the American one. */
+  await openRegionMenu(page);
+  await page.locator('#region-menu [data-region="gcc"]').click();
+  await expect(page.locator('#region-label')).toHaveText('GCC');
+  await expect(summary).toHaveValue('GCC only summary: nationality and availability matter here.');
+
+  await openRegionMenu(page);
+  await page.locator('#region-menu [data-region="us"]').click();
+  await expect(page.locator('#region-label')).toHaveText('US');
+  await expect(summary).toHaveValue('US summary text, written for the market on screen.');
+});
+
+test('the region menu offers one action, and never a destructive one while sync is off', async ({ page }) => {
+  await importFixture(page);
+  await openRegionMenu(page);
+
+  /* Sync off: the GCC entry is the text that market is using, so the only action offered
+     is replacing it with this one. Discarding it would have been data loss. */
+  await expect(page.locator('#region-menu [data-action="sync-copy-all"]')).toBeVisible();
+  await expect(page.locator('#region-menu [data-action="sync-discard"]')).toHaveCount(0);
+
+  // Sync on: the copies kept are residue, and only now can they be discarded.
+  await page.locator('#region-menu .region-menu-switch').click();
+  await expect(page.locator('#region-menu [data-action="sync-discard"]')).toBeVisible();
+  await expect(page.locator('#region-menu [data-action="sync-copy-all"]')).toHaveCount(0);
+});
+
+test('the region button counts the markets whose text differs', async ({ page }) => {
+  await importFixture(page);
+
+  const badge = page.locator('#region-badge');
+  await expect(badge).toHaveText('1');
+  await expect(badge).toBeVisible();
+  await expect(page.locator('#region-btn')).toHaveClass(/has-stale/);
+});
+
+test('copying one text over the others asks before it replaces them', async ({ page }) => {
+  await importFixture(page);
+  await openRegionMenu(page);
+
+  const asked: string[] = [];
+  let answer = false;
+  page.on('dialog', async (dialog) => {
+    asked.push(dialog.message());
+    if (answer) await dialog.accept();
+    else await dialog.dismiss();
+  });
+
+  const copy = page.locator('#region-menu [data-action="sync-copy-all"]');
+  await copy.click();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toContain('GCC');
+
+  // Dismissed, so GCC still holds its own text and the button still counts it.
+  await expect(page.locator('#region-badge')).toHaveText('1');
+
+  answer = true;
+  await copy.click();
+  await expect.poll(() => asked.length).toBe(2);
+  await expect(page.locator('#region-badge')).toBeHidden();
+  await expect(page.locator('#region-menu [data-region="gcc"] .region-option-tag')).toHaveText('not started');
+});
+
+test('Escape closes the region menu and returns to its button', async ({ page }) => {
+  await importFixture(page);
+  await openRegionMenu(page);
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#region-menu')).toBeHidden();
+  await expect(page.locator('#region-btn')).toBeFocused();
+});

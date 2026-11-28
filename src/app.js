@@ -2363,33 +2363,36 @@ function renderRegionPicker() {
   }).join('');
 
   const others = storedRegions();
-  const footState = state.settings.syncRegions
+  const syncing = Boolean(state.settings.syncRegions);
+  const names = others.map((id) => REGION_LABELS[id]).join(', ');
+  const footState = syncing
     ? others.length
-      ? `One text for every region. The separate ${others.length === 1 ? 'text' : 'texts'} kept for ${others
-          .map((id) => REGION_LABELS[id])
-          .join(', ')} ${others.length === 1 ? 'comes' : 'come'} back when sync is switched off.`
+      ? `One text for every region. The separate ${others.length === 1 ? 'text' : 'texts'} kept for ${names} ${
+          others.length === 1 ? 'comes' : 'come'
+        } back when sync is switched off.`
       : 'One text for every region.'
     : 'Each region keeps its own text. Opening a region loads its text; leaving one saves it.';
 
+  /* One action, and never the destructive one where it would destroy live work:
+     with sync off these entries are the texts the other markets are using, so the most
+     that can be offered is replacing them with this one, and it asks first. Discarding
+     is for the copies kept while sync is on, where nothing on screen can be lost. */
+  const action = !others.length
+    ? ''
+    : syncing
+      ? `<button class="btn btn-sm" type="button" data-action="sync-discard"
+          title="Deletes the separate ${others.length === 1 ? 'text' : 'texts'} kept for ${esc(names)}. This text stays and applies to every region.">Discard the kept texts</button>`
+      : `<button class="btn btn-sm" type="button" data-action="sync-copy-all"
+          title="Replaces the text ${esc(names)} ${others.length === 1 ? 'holds' : 'hold'} with this one, which then applies to every region.">Copy this text to every region</button>`;
+
   const foot = `<div class="region-menu-foot">
     <label class="switch-toggle region-menu-switch" title="One text for every region, or one per region">
-      <input type="checkbox" data-sync-regions ${state.settings.syncRegions ? 'checked' : ''} />
+      <input type="checkbox" data-sync-regions ${syncing ? 'checked' : ''} />
       <span class="switch-track" aria-hidden="true"></span>
       <span class="switch-text">Sync all regions</span>
     </label>
     <p class="region-menu-state">${esc(footState)}</p>
-    ${
-      others.length
-        ? `<div class="region-menu-actions">
-            ${
-              state.settings.syncRegions
-                ? ''
-                : '<button class="btn btn-sm" type="button" data-action="sync-copy-all">Copy this text to every region</button>'
-            }
-            <button class="btn btn-sm" type="button" data-action="sync-discard">Discard other regions’ texts</button>
-          </div>`
-        : ''
-    }
+    ${action ? `<div class="region-menu-actions">${action}</div>` : ''}
   </div>`;
 
   menu.innerHTML = options + foot;
@@ -2421,6 +2424,9 @@ function setRegionMenuOpen(open) {
   const btn = document.getElementById('region-btn');
   const menu = document.getElementById('region-menu');
   if (!btn || !menu) return;
+  // Read before the menu is hidden: a hidden node cannot hold focus, and the browser has
+  // already dropped it to the page body by the time anything else runs.
+  const hadFocus = menu.contains(document.activeElement);
   // Opening it re-reads the dots, so what the menu says about each market is current.
   if (open) renderRegionPicker();
   menu.hidden = !open;
@@ -2428,6 +2434,11 @@ function setRegionMenuOpen(open) {
   if (open) {
     const option = menu.querySelector('[aria-pressed="true"]') || menu.querySelector('button');
     if (option) option.focus({ preventScroll: true });
+  } else if (hadFocus) {
+    /* Escape or a click outside: the keyboard user goes back to the button that opened
+       the menu rather than to the top of the page. A click on something else has already
+       moved focus, so that path is left alone. */
+    btn.focus({ preventScroll: true });
   }
 }
 
@@ -3197,6 +3208,25 @@ function handleAction(action, button) {
   }
 
   if (action === 'sync-copy-all') {
+    const others = storedRegions();
+    if (!others.length) return;
+    const names = others.map((id) => REGION_LABELS[id] || id).join(', ');
+    /* This replaces the live texts of the other markets, which are on no screen you can
+       see at the moment, so it asks before it does it. */
+    const replaces = others.length === 1 ? 'The text that market holds' : 'The texts those markets hold';
+    if (
+      !window.confirm(
+        'Copy this text over ' +
+          names +
+          '? ' +
+          replaces +
+          ' now is replaced. The version before it is kept in History, so this can be undone there.'
+      )
+    )
+      return;
+    /* The markets' texts only exist inside this state, so the copy keeps them where they
+       can be brought back: History holds the whole state, per-region texts included. */
+    snapshotQuietly();
     state.regions = {};
     save();
     renderRegionPicker();
@@ -3207,10 +3237,21 @@ function handleAction(action, button) {
   }
 
   if (action === 'sync-discard') {
+    /* Only the copies kept while sync is on. With sync off these entries are the texts
+       the other markets are working from, so discarding them would lose them. */
+    if (!state.settings.syncRegions) return;
     const others = storedRegions();
     if (!others.length) return;
     const names = others.map((id) => REGION_LABELS[id] || id).join(', ');
-    if (!window.confirm('Discard the separate text kept for ' + names + '? The text on screen is kept.')) return;
+    if (
+      !window.confirm(
+        'Discard the text kept for ' +
+          names +
+          '? This text stays and applies to every region; nothing on screen changes, and History keeps the version before it.'
+      )
+    )
+      return;
+    snapshotQuietly();
     others.forEach((id) => {
       delete state.regions[id];
     });

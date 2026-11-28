@@ -9,6 +9,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.15.3',
+    name: 'One action at a time in the region menu',
+    summary:
+      'The menu no longer offers to delete the other markets’ live texts, copying one text across asks first, Escape returns to the button, and the browser suite drives the region paths.',
+    notes: [
+      'With sync off the menu offered “Discard other regions’ texts” beside “Copy this text to every region”. Those entries are not leftovers then: each one is the text that market is working from, so the first action deleted live work while the confirmation called it a kept copy. Discard now appears only while sync is on, where it clears the copies sync kept and nothing on screen can be lost, and it names them as the texts kept for the other markets.',
+      'Copying this text over the other markets now asks before it does it, names them, and keeps the version before it in History, so the replaced texts can be brought back. Before, one click replaced them with nothing kept.',
+      'Escape, and a click outside the menu, return the keyboard to the button that opened it instead of leaving focus on the page body.',
+      'The browser suite drives the region paths too: the market you leave keeps its own text and gets it back when you return, the menu carries one action and the right one for the switch, the region button counts the markets whose text differs, and copying across asks before it replaces anything.'
+    ]
+  },
+  {
     version: '2.15.2',
     name: 'A suite that really downloads, and actions off Node 20',
     summary: 'The two download tests in the browser suite pass, a save picker that refuses no longer swallows an export, and the workflow actions move to the runtimes GitHub still supports.',
