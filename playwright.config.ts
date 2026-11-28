@@ -18,6 +18,10 @@ export default defineConfig({
     viewport: { width: 402, height: 874 },
     trace: 'retain-on-failure'
   },
+  /* One literal address on both sides, never "localhost": Vite's preview would
+     listen on localhost, which a runner resolves to ::1 first, while the poll
+     below asks for the IPv4 address — the suite then waits out its whole timeout
+     for a server that is already running. */
   webServer: {
     command: 'npm run build && npm run preview',
     url: 'http://127.0.0.1:4173',

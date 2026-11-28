@@ -9,6 +9,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.15.2',
+    name: 'A suite that really downloads, and actions off Node 20',
+    summary: 'The two download tests in the browser suite pass, a save picker that refuses no longer swallows an export, and the workflow actions move to the runtimes GitHub still supports.',
+    notes: [
+      'The browser suite takes the File System Access save picker away before the app loads, the way Safari and Firefox lack it. Playwright’s Chromium has the picker but a headless browser has no dialog behind it, so Download stopped at the picker, no file was handed over, and the PDF and JSON tests timed out waiting for one — the only two tests failing in CI.',
+      'A save picker that fails for any reason other than the user dismissing it now falls through to the ordinary download, so a webview or a browser that refuses the picker still gets the file.',
+      'The workflow’s actions move to the versions that run on Node 24 — checkout 5, setup-node 5, upload-artifact 5 — so GitHub stops forcing them onto a runtime they were not written for, and the app itself builds on Node 22, Node 20 having reached the end of its support.',
+      'The reason the preview server is pinned to 127.0.0.1 is now written down where the pin is: Vite’s preview listens on localhost, which a runner resolves to ::1 first, while the suite polls the IPv4 address.'
+    ]
+  },
+  {
     version: '2.15.1',
     name: 'A phone that says what it saved, and a header that fits',
     summary: 'The save state is now visible on a phone, the issues tally shortens to a count, and the browser suite starts its server reliably in CI.',

@@ -171,6 +171,15 @@ error, importing a full backup, the per-market note under the summary, the expor
 PDF taken out and read back, and the JSON export keeping every market text. CI runs the type check and
 the suite before it builds and deploys, so a broken editor or a lost export stops the deploy.
 
+The preview server is pinned to `127.0.0.1:4173` on both sides, in `package.json` and in
+`playwright.config.ts`. Not for a network reason: Vite's preview listens on `localhost`, which a runner
+resolves to `::1` first, while the suite polls the IPv4 address, so it once waited out its whole timeout
+for a server that was already running. One literal address on both sides leaves nothing to guess.
+
+The suite also takes `window.showSaveFilePicker` away before the app loads, the way Safari and Firefox
+lack it: Playwright's Chromium has the picker, but a headless browser has no dialog behind it, so
+Download would stop at the picker instead of handing over a file. CI builds on Node 22.
+
 `index.html` at the root forwards to `./dist/`, and the app's page is `src/index.html`. Vite builds
 `src/` into `dist/`; the workflow uploads that build to GitHub Pages and also commits it into the
 repository, so the site works whether Pages is set to *GitHub Actions* or to *Deploy from a branch*.

@@ -2,18 +2,35 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Download, type Page } from '@playwright/test';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/full-backup.json', import.meta.url));
 
-/* The app shows its guided tour once on a first visit, which would sit over the
-   controls a test clicks. The tour is marked seen before the first load instead. */
+/* Two things are settled before the app's own script runs.
+
+   The guided tour: it shows once on a first visit and would sit over the controls
+   a test clicks, so it is marked seen.
+
+   The save picker: Playwright's Chromium has the File System Access save picker,
+   but a headless browser has no dialog behind it, so the app stopped at the
+   picker and Download never handed over a file — which is exactly how the PDF and
+   JSON tests failed. Safari and Firefox have no picker at all, so the tests take
+   the download path every browser without one takes. */
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem(
       'gmoResumeManager.ui.v1',
       JSON.stringify({ section: 'profile', scrolls: {}, tourSeen: true })
     );
+    try {
+      Object.defineProperty(window, 'showSaveFilePicker', {
+        value: undefined,
+        configurable: true,
+        writable: true
+      });
+    } catch {
+      /* Nothing to do if it cannot be replaced: a download test then fails loudly. */
+    }
   });
 });
 
@@ -25,11 +42,28 @@ interface Snapshot {
   };
 }
 
+/* Waits for the file the button writes. When none comes, the failure says where
+   the export stopped rather than only that nothing arrived: an export sheet means
+   the app fell back to its in-app sheet, no sheet at all means it never got past
+   the save picker or the writer threw. */
 async function saveDownload(page: Page, trigger: () => Promise<void>, name: string): Promise<string> {
-  const [download] = await Promise.all([page.waitForEvent('download'), trigger()]);
+  const download = page.waitForEvent('download', { timeout: 30_000 });
+  await trigger();
+
+  let file: Download;
+  try {
+    file = await download;
+  } catch {
+    const sheet = await page.locator('#export-sheet').isVisible().catch(() => false);
+    throw new Error(
+      'No download arrived within 30s: ' +
+        (sheet ? 'the in-app export sheet was shown instead' : 'no export sheet was shown either')
+    );
+  }
+
   const dir = await mkdtemp(join(tmpdir(), 'gmo-resume-'));
   const path = join(dir, name);
-  await download.saveAs(path);
+  await file.saveAs(path);
   return path;
 }
 

@@ -104,6 +104,10 @@ export async function saveBlob(blob: Blob, filename: string): Promise<SaveResult
   const extension = dot === -1 ? '.txt' : filename.slice(dot);
   const type = blob.type || 'application/octet-stream';
 
+  /* Chrome and Edge open a save dialog with the file's real name and folder.
+     Only the user dismissing it ends the export: a picker that refuses for any
+     other reason — an embedded webview, a lost gesture, a browser with no dialog
+     behind it — falls through to the download below. */
   const picker = (window as unknown as { showSaveFilePicker?: (options: unknown) => Promise<FilePickerHandle> })
     .showSaveFilePicker;
 
