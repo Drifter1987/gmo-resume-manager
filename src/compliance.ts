@@ -1,4 +1,4 @@
-import type { ResumeState } from './types';
+import type { Profile, ResumeState } from './types';
 import { parseMonth, REGION_PROFILES } from './screening';
 import { missingRequiredFields } from './fields';
 import { detailPhrase } from './context';
@@ -16,8 +16,32 @@ export interface ComplianceIssue {
   anchor?: string;
   /** Editor field path (a data-path value) of the same field. */
   path?: string;
+  /**
+   * The exact words that break the rule. The preview marks these and not the whole
+   * line: "German citizen" inside a three-line summary is the problem, not the summary.
+   */
+  phrase?: string;
   /** Tab the field lives in. */
   area: ComplianceArea;
+}
+
+/** Where in the profile a quoted phrase was found: the preview anchor and the editor path. */
+function phrasePlace(p: Profile, phrase: string): { anchor: string; path: string } {
+  const needle = String(phrase || '').toLowerCase();
+  if (!needle) return { anchor: 'summary', path: 'profile.summary' };
+  if (p.summary.toLowerCase().indexOf(needle) !== -1) return { anchor: 'summary', path: 'profile.summary' };
+  if (p.headline.toLowerCase().indexOf(needle) !== -1) return { anchor: 'headline', path: 'profile.headline' };
+  if (p.name.toLowerCase().indexOf(needle) !== -1) return { anchor: 'name', path: 'profile.name' };
+  if (p.location.toLowerCase().indexOf(needle) !== -1) return { anchor: 'contact', path: 'profile.location' };
+  return { anchor: 'summary', path: 'profile.summary' };
+}
+
+/** "The summary" / "The headline" / …, so a finding says which line it is about. */
+function phrasePlaceText(path: string): string {
+  if (path === 'profile.headline') return 'The headline';
+  if (path === 'profile.name') return 'The name line';
+  if (path === 'profile.location') return 'The location line';
+  return 'The summary';
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -69,11 +93,13 @@ export function complianceIssues(state: ResumeState): ComplianceIssue[] {
       });
     }
     if (/@|\+\d|\d{4,}/.test(name)) {
+      const detail = /@\S+|\+?\d[\d\s().-]{4,}/.exec(name);
       issues.push({
         area: 'profile',
         severity: 'warn',
         anchor: 'name',
         path: 'profile.name',
+        phrase: detail ? detail[0].trim() : undefined,
         text: 'The name field holds a contact detail; email and phone belong on the contact line.'
       });
     }
@@ -153,6 +179,7 @@ export function complianceIssues(state: ResumeState): ComplianceIssue[] {
       severity: 'warn',
       anchor: 'contact',
       path: 'profile.website',
+      phrase: website,
       text: 'The website is not a link yet; write it as ada.dev or https://ada.dev.'
     });
   }
@@ -164,6 +191,7 @@ export function complianceIssues(state: ResumeState): ComplianceIssue[] {
       severity: 'warn',
       anchor: 'contact',
       path: 'profile.linkedin',
+      phrase: linkedin,
       text: 'The LinkedIn entry is not a link yet; write it as linkedin.com/in/you.'
     });
   }
@@ -218,25 +246,34 @@ export function complianceIssues(state: ResumeState): ComplianceIssue[] {
   const maritalPhrase = detailPhrase(freeText, 'marital');
 
   if (region.id === 'us' && nationalityPhrase) {
+    const place = phrasePlace(p, nationalityPhrase);
     issues.push({
       area: 'profile',
       severity: 'warn',
-      anchor: 'summary',
-      path: 'profile.summary',
+      anchor: place.anchor,
+      path: place.path,
+      phrase: nationalityPhrase,
       text:
-        'The summary states nationality (“' +
+        phrasePlaceText(place.path) +
+        ' states nationality (“' +
         nationalityPhrase +
-        '”), which this market filters out. Move it to the nationality field for markets that expect it, or take it out of the summary.'
+        '”), which this market filters out. Move it to the nationality field for markets that expect it, or take it out.'
     });
   }
   if ((region.id === 'us' || region.id === 'anz') && (birthPhrase || maritalPhrase)) {
-    const quotes = [birthPhrase, maritalPhrase].filter(Boolean).map((phrase) => '“' + phrase + '”');
+    const quotes = [birthPhrase, maritalPhrase].filter(Boolean);
+    const place = phrasePlace(p, quotes[0]);
     issues.push({
       area: 'profile',
       severity: 'warn',
-      anchor: 'summary',
-      path: 'profile.summary',
-      text: 'The summary or headline states ' + quotes.join(' and ') + ', which this market filters out.'
+      anchor: place.anchor,
+      path: place.path,
+      phrase: quotes[0],
+      text:
+        phrasePlaceText(place.path) +
+        ' states ' +
+        quotes.map((phrase) => '“' + phrase + '”').join(' and ') +
+        ', which this market filters out.'
     });
   }
 
@@ -250,7 +287,7 @@ export function complianceIssues(state: ResumeState): ComplianceIssue[] {
       issues.push({
         area: 'experience',
         severity: 'fail',
-        anchor,
+        anchor: anchor + ':title',
         path: base + '.role',
         text: 'No job title in this role, so a parser has nothing to file it under.'
       });
@@ -290,7 +327,7 @@ export function complianceIssues(state: ResumeState): ComplianceIssue[] {
       issues.push({
         area: 'experience',
         severity: 'warn',
-        anchor,
+        anchor: anchor + ':dates',
         path: base + '.end',
         text: 'Marked as the current role but it carries an end date; drop one of the two.'
       });
@@ -302,7 +339,7 @@ export function complianceIssues(state: ResumeState): ComplianceIssue[] {
         issues.push({
           area: 'experience',
           severity: 'warn',
-          anchor,
+          anchor: anchor + ':dates',
           path: base + '.end',
           text: 'The end date comes before the start date.'
         });
@@ -343,7 +380,7 @@ export function complianceIssues(state: ResumeState): ComplianceIssue[] {
       issues.push({
         area: 'education',
         severity: 'fail',
-        anchor,
+        anchor: anchor + ':title',
         path: base + '.school',
         text: 'This entry names neither a school nor a degree.'
       });
@@ -351,7 +388,7 @@ export function complianceIssues(state: ResumeState): ComplianceIssue[] {
       issues.push({
         area: 'education',
         severity: 'warn',
-        anchor,
+        anchor: anchor + ':title',
         path: base + '.school',
         text: 'No school named in this education entry.'
       });
@@ -374,7 +411,7 @@ export function complianceIssues(state: ResumeState): ComplianceIssue[] {
         issues.push({
           area: 'education',
           severity: 'warn',
-          anchor,
+          anchor: anchor + ':dates',
           path: base + '.end',
           text: 'The end year comes before the start year.'
         });
@@ -545,6 +582,7 @@ export function complianceIssues(state: ResumeState): ComplianceIssue[] {
         severity: 'warn',
         anchor,
         path: base + '.items',
+        phrase: repeats[0],
         text: 'Repeated in more than one group: ' + repeats.slice(0, 5).join(', ') + '.'
       });
     }

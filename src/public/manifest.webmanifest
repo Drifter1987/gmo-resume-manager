@@ -1,0 +1,26 @@
+{
+  "name": "GMO Résumé Manager",
+  "short_name": "Résumé",
+  "description": "A resume and experience tracker: keep your roles, achievements and skills in one place and export the resume as PDF, DOCX, PNG, TXT, Markdown or JSON.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07110d",
+  "theme_color": "#07110d",
+  "categories": ["productivity", "business"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

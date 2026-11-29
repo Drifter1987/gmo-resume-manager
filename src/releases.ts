@@ -9,6 +9,21 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.16.0',
+    name: 'Install it, back it up, and mark the words that are wrong',
+    summary: 'The app installs to a home screen and works offline, Settings says when it was last backed up, a regulation mark lights only the words that break the rule, every Regional fit finding links to its field, and a saved version no longer carries the full-size photo.',
+    notes: [
+      'Install: Settings → Keep it on this device adds the app to a phone’s home screen or a desktop’s app list. Installed, it opens without a browser tab and the browser stops treating it as a page it may clear to free space — which is the one real risk to a resume stored in a browser. The button uses the browser’s own install prompt where one is offered (Chrome and Edge) and shows the exact steps for the device where it is not, iOS in particular: Share → Add to Home Screen.',
+      'A service worker now keeps an offline copy: a page load always asks the network first, so a new build is picked up the moment the browser is online, and only the hashed assets are served from the cache. Offline, the installed app opens with the resume it last saved.',
+      'Backup reminder: Settings → Data shows when the last backup was written — “today, 20:41”, “3 days ago, 27 Nov 2026” or “never” — and the app says so once a session when a resume has never been backed up or the last one is a fortnight old. Writing a full backup or a JSON export records the moment.',
+      'Regulation marks are now precise. A summary that states a nationality marks “German citizen” and leaves the paragraph unmarked, a reversed date marks the dates line rather than the whole role, and a malformed link or a contact detail in the name line marks that value. Block-level problems — a missing summary, an empty role — still mark the block, because that is what is wrong.',
+      'Every Regional fit finding carries its own link: a warning about the summary opens the summary, a missing photo opens the photo field, a language gap opens Skills, a page over the ceiling opens Experience. The link sits beside the finding as a small chip, so the line still reads as a line.',
+      'The “GCC text has no availability” line no longer reads as an error against the market on screen. Another market’s unfinished text is stated quietly, says which card is scoring what, and is the only kind of finding that keeps its Open GCC button.',
+      'History no longer stores the full-size portrait in every version — the display copy is kept, so a restore still has a usable picture, and the upload lives in the full backup, which is what keeps 40 versions inside the browser’s storage quota. History is now also capped by bytes, and the oldest versions are dropped before a save can fail, so the resume on screen never stops saving because History filled the quota.',
+      'The browser suite grew to eleven specs: the marked phrase and the unmarked paragraph, a link on every Regional fit finding, another market’s text staying quiet, the last-backup line moving off “never” after a backup, and a saved version holding no full-size photo.'
+    ]
+  },
+  {
     version: '2.15.3',
     name: 'One action at a time in the region menu',
     summary:

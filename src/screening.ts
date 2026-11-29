@@ -1,4 +1,4 @@
-import type { RegionContent, RegionId, ResumeState } from './types';
+import type { Profile, RegionContent, RegionId, ResumeState } from './types';
 import { splitLines, splitList } from './util';
 import { missingRequiredFields, regionFields, visibleValue } from './fields';
 import { statedDetails, hasDetail } from './context';
@@ -1302,6 +1302,43 @@ export const REGION_GUIDES: RegionGuide[] = [
 ];
 
 /**
+ * The builder field that holds a phrase read from the header, so a finding carries a
+ * direct link to the field it is about instead of describing it from a distance.
+ */
+function phrasePath(p: Profile, phrase: string): string {
+  const needle = String(phrase || '').toLowerCase();
+  if (!needle) return 'profile.summary';
+  if (p.summary.toLowerCase().indexOf(needle) !== -1) return 'profile.summary';
+  if (p.headline.toLowerCase().indexOf(needle) !== -1) return 'profile.headline';
+  if (p.name.toLowerCase().indexOf(needle) !== -1) return 'profile.name';
+  if (p.location.toLowerCase().indexOf(needle) !== -1) return 'profile.location';
+  return 'profile.summary';
+}
+
+/** "profile.summary" → "Open Summary", the word on the link a finding carries. */
+function fieldLinkLabel(path: string): string {
+  if (path === 'profile.headline') return 'Open Headline';
+  if (path === 'profile.name') return 'Open Name';
+  if (path === 'profile.location') return 'Open Location';
+  if (path === 'profile.summary') return 'Open Summary';
+  if (path === 'profile.photo') return 'Add a photo';
+  if (path === 'profile.nationality') return 'Open Nationality';
+  if (path === 'profile.workAuth') return 'Open Visa status';
+  if (path === 'profile.availability') return 'Open Availability';
+  if (path === 'profile.dateOfBirth') return 'Open Date of birth';
+  if (path === 'profile.maritalStatus') return 'Open Marital status';
+  if (path === 'experience' || path.indexOf('experience.') === 0) return 'Open Experience';
+  if (path === 'skills' || path.indexOf('skills.') === 0) return 'Open Skills';
+  if (path === 'projects' || path.indexOf('projects.') === 0) return 'Open Projects';
+  return 'Open Profile';
+}
+
+/** A finding's link into the builder: "focus:" tells the app to open that field. */
+function fieldLink(path: string): { label: string; id: string } {
+  return { label: fieldLinkLabel(path), id: 'focus:' + path };
+}
+
+/**
  * The Regional fit card, and from 2.9.1 the market's contribution to the score:
  * page ceiling, personal details, language levels, references and date convention,
  * each weighted by what that market actually screens for.
@@ -1352,39 +1389,56 @@ function regionalAssessment(state: ResumeState, region: RegionProfile, pages: nu
   if (pages > region.maxPages) score -= REGION_WEIGHTS.pageOver * (pages - region.maxPages);
   findings.push({
     status: pages <= region.maxPages ? 'pass' : 'warn',
-    text: `About ${pages} page(s) of resume text; ${region.label} CVs usually run ${region.pageRange}.`
+    text: `About ${pages} page(s) of resume text; ${region.label} CVs usually run ${region.pageRange}.`,
+    target: 'experience',
+    action: pages <= region.maxPages ? undefined : fieldLink('experience')
   });
 
   /* --- personal details --- */
   if (region.personal === 'expected') {
     const missing: string[] = [];
+    let missingKey = 'nationality';
     if (!nationality) missing.push('nationality');
-    if (!workAuth) missing.push('visa or residency status');
-    if (!availability) missing.push('availability');
+    else if (!workAuth) {
+      missing.push('visa or residency status');
+      missingKey = 'workAuth';
+    } else if (!availability) {
+      missing.push('availability');
+      missingKey = 'availability';
+    }
     if (missing.length) score -= REGION_WEIGHTS.personalRequired;
     findings.push({
       status: missing.length ? 'warn' : 'pass',
       text: missing.length
         ? 'Add ' + missing.join(', ') + ' in Profile under ' + region.label + ' details: this market screens for them before a first call.'
         : 'Nationality, work status and availability are stated, which this market screens for before a first call.',
-      target: missing.length ? 'contact' : undefined
+      target: missing.length ? 'contact' : undefined,
+      action: missing.length ? fieldLink('profile.' + missingKey) : undefined
     });
     findings.push({
       status: photo ? 'pass' : 'warn',
       text: photo
         ? 'A profile photo is attached, which is customary on a Gulf CV.'
-        : 'A professional photo is customary on Gulf CVs; ' + region.label + ' details in Profile takes one. Advice only, no points deducted.'
+        : 'A professional photo is customary on Gulf CVs; ' + region.label + ' details in Profile takes one. Advice only, no points deducted.',
+      action: photo ? undefined : fieldLink('profile.photo')
     });
   } else if (region.personal === 'avoid') {
     // ANZ tolerates a right-to-work line; the US treats nationality itself as noise.
     const forbidden = region.id === 'anz' ? [age ? 'date of birth' : '', marital ? 'marital status' : ''] : found;
     const flagged = forbidden.filter(Boolean);
     if (flagged.length) score -= REGION_WEIGHTS.personalForbidden;
+    /* The phrase that triggered this is quoted in the finding, so the link goes to the
+       field that actually holds it — the summary, the headline, the name line. */
+    const home = [textNationality, textBirth, textMarital]
+      .filter(Boolean)
+      .map((phrase) => phrasePath(p, phrase))[0];
     findings.push({
       status: flagged.length ? 'warn' : 'pass',
       text: flagged.length
         ? 'This CV states ' + flagged.join(', ') + '; this market avoids that, and compliance teams filter it out.'
-        : 'No ' + (region.id === 'anz' ? 'date of birth or marital status' : 'nationality, date of birth or marital status') + ', which is what this market expects.'
+        : 'No ' + (region.id === 'anz' ? 'date of birth or marital status' : 'nationality, date of birth or marital status') + ', which is what this market expects.',
+      target: flagged.length ? 'summary' : undefined,
+      action: flagged.length ? fieldLink(home || 'profile.summary') : undefined
     });
   } else {
     findings.push({ status: 'info', text: region.personalNote });
@@ -1395,7 +1449,8 @@ function regionalAssessment(state: ResumeState, region: RegionProfile, pages: nu
   if (!hasLanguage) score -= REGION_WEIGHTS.language;
   findings.push({
     status: hasLanguage ? 'pass' : 'warn',
-    text: hasLanguage ? region.languageNote : region.languageNote + ' No language levels that this market expects are listed yet.'
+    text: hasLanguage ? region.languageNote : region.languageNote + ' No language levels that this market expects are listed yet.',
+    action: hasLanguage ? undefined : fieldLink('skills')
   });
 
   /* --- references and availability --- */
@@ -1407,7 +1462,8 @@ function regionalAssessment(state: ResumeState, region: RegionProfile, pages: nu
       status: hasRefs ? 'pass' : 'warn',
       text: hasRefs
         ? region.referencesNote
-        : 'No referees, availability or notice period stated. ' + region.referencesNote
+        : 'No referees, availability or notice period stated. ' + region.referencesNote,
+      action: hasRefs ? undefined : fieldLink(region.id === 'anz' ? 'skills' : 'profile.availability')
     });
   } else {
     findings.push({ status: 'info', text: region.referencesNote });
@@ -1420,7 +1476,8 @@ function regionalAssessment(state: ResumeState, region: RegionProfile, pages: nu
       score -= REGION_WEIGHTS.dates;
       findings.push({
         status: 'warn',
-        text: `${bareYears} role(s) start with a bare year; ${region.label} readers expect month and year.`
+        text: `${bareYears} role(s) start with a bare year; ${region.label} readers expect month and year.`,
+        action: fieldLink('experience')
       });
     } else {
       findings.push({ status: 'pass', text: 'Every role carries month and year, which this market expects.' });
@@ -1429,20 +1486,21 @@ function regionalAssessment(state: ResumeState, region: RegionProfile, pages: nu
 
   findings.push({ status: 'info', text: `What this market checks: ${rules.checklist.join('; ')}.` });
 
-  /* Sync off means this market keeps its own text. Each market is reported for what its
-     own text actually lacks; the fields this market shows carry the same warning under
-     the field itself, in the builder. */
+  /* Sync off means this market keeps its own text. What another market's text lacks is
+     reported quietly and apart: it is not a fault in the CV on screen, so it never
+     reads as a warning against the market being edited. The fields this market shows
+     carry the same point under the field itself, in the builder. */
   if (!state.settings.syncRegions) {
     const lapsed = lapsedRequiredFields(state);
     lapsed.forEach((item) => {
       const label = REGION_PROFILES[item.region].label;
       findings.push({
-        status: 'warn',
-        text: `The ${label} text has no ${item.fields.join(', ')}. ${label} screens for ${
+        status: 'info',
+        text: `The ${label} text is not finished for its market: no ${item.fields.join(', ')}. ${label} screens for ${
           item.fields.length === 1 ? 'it' : 'them'
-        } before a first call, so open ${label} and fill ${
+        } before a first call — open ${label} to fill ${
           item.fields.length === 1 ? 'it' : 'them'
-        } in there.`,
+        } in there. This card scores the ${region.label} text only.`,
         action: { label: 'Open ' + label, id: 'open-region-' + item.region }
       });
     });

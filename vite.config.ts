@@ -12,6 +12,9 @@ const envBuild = (globalThis as { process?: { env?: Record<string, string | unde
 export default defineConfig({
   root: 'src',
   base: './',
+  /* Copied to the root of the build as they are: the manifest, its icons and the service
+     worker, whose paths inside it must stay relative to where it lands. */
+  publicDir: 'public',
   build: {
     outDir: '../dist',
     emptyOutDir: true

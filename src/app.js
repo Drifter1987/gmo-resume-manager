@@ -34,6 +34,19 @@ const LEGACY_STORAGE_KEY = 'resumeStudio.v1';
 const UI_KEY = 'gmoResumeManager.ui.v1';
 const HISTORY_KEY = 'gmoResumeManager.history.v1';
 const HISTORY_LIMIT = 40;
+/* How much of the origin's ~5M-character quota History may take, leaving room for the
+   live resume and the UI record. Older versions are dropped before saving fails. */
+const HISTORY_BYTES = 1500000;
+/** One backup reminder a session, not one on every keystroke-heavy reload. */
+const BACKUP_HINT_KEY = 'gmoResumeManager.backupHint.v1';
+
+/* Chrome and Edge offer their own install dialog, but only from a user gesture, so the
+   event is kept until the Settings button is pressed. */
+let installPromptEvent = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPromptEvent = event;
+});
 
 /* -------------------------------------------------------------------- */
 /* helpers                                                              */
@@ -308,6 +321,8 @@ let ui = {
   guided: false,
   guidedStep: 0,
   tourSeen: false,
+  /** When the resume was last backed up to a file, so the app can say how stale it is. */
+  lastBackupAt: '',
   sub: { education: 'education', settings: 'settings' }
 };
 let history = [];
@@ -608,6 +623,7 @@ function loadUi() {
     if (parsed.guided === true) ui.guided = true;
     if (typeof parsed.guidedStep === 'number' && parsed.guidedStep >= 0) ui.guidedStep = parsed.guidedStep;
     if (parsed.tourSeen === true) ui.tourSeen = true;
+    if (typeof parsed.lastBackupAt === 'string' && parsed.lastBackupAt) ui.lastBackupAt = parsed.lastBackupAt;
     if (parsed.sub && typeof parsed.sub === 'object') {
       if (parsed.sub.education === 'certifications' || parsed.sub.education === 'education') {
         ui.sub.education = parsed.sub.education;
@@ -650,12 +666,52 @@ function loadHistory() {
 }
 
 function persistHistory() {
+  /* Older versions go first when the quota is tight: the resume on screen must never
+     be the thing that fails to save because History filled the origin. */
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    try {
+      window.localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+      return true;
+    } catch (error) {
+      if (history.length <= 1) break;
+      history.pop();
+    }
+  }
   try {
+    window.localStorage.removeItem(HISTORY_KEY);
     window.localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
     return true;
   } catch (error) {
     toast('Could not save the snapshot — storage is full', true);
     return false;
+  }
+}
+
+/**
+ * What one saved version holds. The upload kept whole is several times the size of the
+ * entire resume and would ride in all forty versions; History keeps the display copy,
+ * which is what restores a usable portrait, and the full backup is where the upload lives.
+ */
+function historyEntryState() {
+  const copy = JSON.parse(JSON.stringify(state));
+  if (copy.profile) copy.profile.photoFull = '';
+  return copy;
+}
+
+/** Enforces both limits: the number of versions, and the space they may take. */
+function trimHistory() {
+  if (history.length > HISTORY_LIMIT) history.length = HISTORY_LIMIT;
+  const size = () => {
+    try {
+      return JSON.stringify(history).length;
+    } catch (error) {
+      return 0;
+    }
+  };
+  let bytes = size();
+  while (history.length > 1 && bytes > HISTORY_BYTES) {
+    history.pop();
+    bytes = size();
   }
 }
 
@@ -675,11 +731,11 @@ function saveSnapshot() {
   const entry = {
     id: uid(),
     savedAt: new Date().toISOString(),
-    state: JSON.parse(JSON.stringify(state))
+    state: historyEntryState()
   };
 
   history.unshift(entry);
-  if (history.length > HISTORY_LIMIT) history.length = HISTORY_LIMIT;
+  trimHistory();
   if (!persistHistory()) return;
 
   toast('Saved to history');
@@ -693,9 +749,9 @@ function snapshotQuietly() {
   history.unshift({
     id: uid(),
     savedAt: new Date().toISOString(),
-    state: JSON.parse(JSON.stringify(state))
+    state: historyEntryState()
   });
-  if (history.length > HISTORY_LIMIT) history.length = HISTORY_LIMIT;
+  trimHistory();
   persistHistory();
 }
 
@@ -1479,6 +1535,15 @@ function settingsEditor() {
         <span class="mono">${history.length}</span>
       </div>
       <div class="data-row">
+        <span>Last backup</span>
+        <span class="mono">${esc(backupStatus().text)}</span>
+      </div>
+      <p class="setting-note${backupIsStale() ? ' is-stale' : ''}">${
+        backupIsStale()
+          ? 'This resume lives only in this browser, and a browser may clear its storage. A backup is one file you can restore anywhere.'
+          : 'Backed up. Keep a fresh copy now and then: what is here exists only in this browser.'
+      }</p>
+      <div class="data-row">
         <span>Version</span>
         <span class="mono">${esc(APP_VERSION)}</span>
       </div>
@@ -1516,6 +1581,23 @@ function settingsEditor() {
         <button class="btn btn-danger" type="button" data-action="clear-history">Clear history</button>
       </div>
     </section>
+
+    <section class="setting-block" id="install-block">
+      <h3 class="setting-title">Keep it on this device</h3>
+      ${
+        installedApp()
+          ? `<p class="setting-note">Installed: this is running from your home screen or app list, not a browser
+      tab, and the browser does not treat it as a page it may clear to free space.</p>`
+          : `<p class="setting-note">Install it to keep working without losing your saved data: an installed app
+      opens from your home screen, and the browser stops treating it as a page it may evict when space runs
+      short. It also opens offline once it has loaded here.</p>
+      <div class="verify-row">
+        <button class="btn btn-primary" type="button" data-action="install">Add to Home Screen</button>
+        <span class="setting-note">Uses the browser’s own install prompt where it offers one, and shows the
+        exact steps for this device where it does not.</span>
+      </div>`
+      }
+    </section>
   `;
 }
 
@@ -1545,13 +1627,63 @@ function anchorElement(anchor) {
   return resume.querySelector('[data-r-anchor="' + String(anchor).replace(/"/g, '\\"') + '"]');
 }
 
+/** Takes the phrase marks back out, so a re-mark starts from clean text. */
+function clearPhraseMarks(resume) {
+  resume.querySelectorAll('mark.r-mark').forEach((mark) => {
+    const parent = mark.parentNode;
+    if (!parent) return;
+    parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+    parent.normalize();
+  });
+}
+
+/**
+ * Marks the words that break a rule, inside the line that holds them. A summary of three
+ * lines with "German citizen" in the middle gets that phrase lit, not the whole paragraph:
+ * the reader can see what to take out without hunting for it.
+ */
+function markPhrase(el, phrase) {
+  const needle = String(phrase || '').trim();
+  if (!needle || !el) return false;
+  const lower = needle.toLowerCase();
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+  const nodes = [];
+  let node = walker.nextNode();
+  while (node) {
+    nodes.push(node);
+    node = walker.nextNode();
+  }
+
+  let marked = false;
+  nodes.forEach((text) => {
+    if (text.parentNode && text.parentNode.nodeName === 'MARK') return;
+    const hay = text.nodeValue || '';
+    const at = hay.toLowerCase().indexOf(lower);
+    if (at === -1) return;
+    const range = document.createRange();
+    range.setStart(text, at);
+    range.setEnd(text, at + needle.length);
+    const mark = document.createElement('mark');
+    mark.className = 'r-mark';
+    try {
+      range.surroundContents(mark);
+      marked = true;
+    } catch (error) {
+      /* A range across element boundaries cannot be wrapped: the line is marked instead. */
+    }
+  });
+  return marked;
+}
+
 /** Re-applies the screening highlight and the regulation marks to the preview. */
 function applyPreviewMarks() {
   const resume = document.getElementById('resume');
   if (!resume) return;
 
+  clearPhraseMarks(resume);
+
   resume.querySelectorAll('.is-target, .is-flagged').forEach((el) => {
-    el.classList.remove('is-target', 'is-flagged', 'is-flag-fail', 'is-flag-warn');
+    el.classList.remove('is-target', 'is-flagged', 'is-flag-fail', 'is-flag-warn', 'is-flag-phrase');
     el.removeAttribute('title');
     el.removeAttribute('tabindex');
     el.removeAttribute('role');
@@ -1574,6 +1706,10 @@ function applyPreviewMarks() {
     const el = anchorElement(issue.anchor);
     if (!el) return;
     el.classList.add('is-flagged', issue.severity === 'fail' ? 'is-flag-fail' : 'is-flag-warn');
+    /* When the rule is about specific words — a nationality stated in a summary — those
+       words are marked and the block around them stays unmarked, so the highlight points
+       at what to take out rather than at the section it sits in. */
+    if (issue.phrase && markPhrase(el, issue.phrase)) el.classList.add('is-flag-phrase');
     const existing = el.getAttribute('title');
     el.setAttribute('title', existing ? existing + ' ' + issue.text : issue.text);
     /* A marked line is a control too: reachable by Tab, and it says what it fixes. */
@@ -1744,6 +1880,8 @@ function decorateRegionNotes() {
 
 function sectionForPath(path) {
   if (!path) return null;
+  /* A finding can point at a whole section ("experience") rather than one field. */
+  if (SECTIONS.some((section) => section.id === path)) return path;
   if (path.indexOf('profile.') === 0) return 'profile';
   if (path.indexOf('experience.') === 0) return 'experience';
   if (path.indexOf('education.') === 0) return 'education';
@@ -2661,8 +2799,8 @@ function renderRole(item) {
   return `
     <div class="r-entry" data-r-anchor="experience:${esc(item.id)}">
       <div class="r-entry-head">
-        <h3 class="r-entry-title">${esc(item.role || 'Role')}</h3>
-        ${dates ? `<span class="r-entry-dates">${esc(dates)}</span>` : ''}
+        <h3 class="r-entry-title" data-r-anchor="experience:${esc(item.id)}:title">${esc(item.role || 'Role')}</h3>
+        ${dates ? `<span class="r-entry-dates" data-r-anchor="experience:${esc(item.id)}:dates">${esc(dates)}</span>` : ''}
       </div>
       ${sub ? `<p class="r-entry-sub">${sub}</p>` : ''}
       ${bullets.length ? `<ul class="r-bullets">${bullets
@@ -2687,8 +2825,8 @@ function renderEducation(item) {
   return `
     <div class="r-entry" data-r-anchor="education:${esc(item.id)}">
       <div class="r-entry-head">
-        <h3 class="r-entry-title">${esc(title)}</h3>
-        ${dates ? `<span class="r-entry-dates">${esc(dates)}</span>` : ''}
+        <h3 class="r-entry-title" data-r-anchor="education:${esc(item.id)}:title">${esc(title)}</h3>
+        ${dates ? `<span class="r-entry-dates" data-r-anchor="education:${esc(item.id)}:dates">${esc(dates)}</span>` : ''}
       </div>
       ${sub ? `<p class="r-entry-sub">${sub}</p>` : ''}
       ${details.length ? `<ul class="r-bullets">${details
@@ -2987,6 +3125,9 @@ async function exportDownload() {
 
     if (files.length === 1) {
       await deliverFile(files[0], fileKind(files[0].name));
+      /* The JSON export carries the whole resume, so it counts as a backup of everything
+         except the original-copy portrait. */
+      if (fileKind(files[0].name) === 'json') recordBackup();
       return;
     }
 
@@ -2994,6 +3135,7 @@ async function exportDownload() {
     const zip = await zipFiles(files);
     const zipFile = new File([zip], zipName, { type: 'application/zip' });
 
+    if (files.some((file) => fileKind(file.name) === 'json')) recordBackup();
     if (await tryShare([zipFile], zipName)) return;
 
     const result = await saveBlob(zip, zipName);
@@ -3039,6 +3181,7 @@ async function exportFullBackup() {
     const file = new File([fullBackupJson()], name, { type: 'application/json' });
     toast('Building the full backup…');
     await deliverFile(file, 'json');
+    recordBackup();
   } catch (error) {
     console.error(error);
     toast('Could not build the full backup', true);
@@ -3180,6 +3323,12 @@ async function runVerify() {
 }
 
 function handleAction(action, button) {
+  /* A finding's direct link into the builder: "focus:<field path>" opens that field. */
+  if (action.indexOf('focus:') === 0) {
+    focusField(action.slice('focus:'.length));
+    return;
+  }
+
   /* A per-field or per-market note offering to open the market it is about. A note under a
      field leaves the section alone; one on the Screening card goes to Profile, where the
      fields that market needs are filled in. */
@@ -3204,6 +3353,11 @@ function handleAction(action, button) {
 
   if (action === 'full-backup') {
     exportFullBackup();
+    return;
+  }
+
+  if (action === 'install') {
+    startInstall();
     return;
   }
 
@@ -3579,6 +3733,158 @@ function goToSub(section, sub) {
   goTo(section);
 }
 
+/* --- backups: when one was last written, and whether it is getting old --- */
+
+/** How long ago the last backup file was written, in words. */
+function backupStatus() {
+  const iso = ui.lastBackupAt || '';
+  const when = iso ? new Date(iso) : null;
+  if (!when || Number.isNaN(when.getTime())) return { days: null, text: 'never' };
+  const days = Math.max(0, Math.floor((Date.now() - when.getTime()) / 86400000));
+  const stamp = formatWhen(iso);
+  if (days === 0) return { days, text: 'today, ' + stamp };
+  if (days === 1) return { days, text: 'yesterday, ' + stamp };
+  return { days, text: days + ' days ago, ' + stamp };
+}
+
+const BACKUP_STALE_DAYS = 14;
+
+function backupIsStale() {
+  const status = backupStatus();
+  return status.days === null || status.days >= BACKUP_STALE_DAYS;
+}
+
+/** Notes that a backup file was written, so Settings and the reminder can say when. */
+function recordBackup() {
+  ui.lastBackupAt = new Date().toISOString();
+  saveUi();
+  if (ui.section === 'settings') renderEditor();
+}
+
+/** One reminder a session, and only when a backup is missing or getting old. */
+function remindBackup() {
+  if (!hasAnyData() || !backupIsStale()) return;
+  try {
+    if (window.sessionStorage.getItem(BACKUP_HINT_KEY) === '1') return;
+    window.sessionStorage.setItem(BACKUP_HINT_KEY, '1');
+  } catch (error) {
+    /* No session storage: the reminder still shows, once a page load. */
+  }
+  const status = backupStatus();
+  toast(
+    status.days === null
+      ? 'No backup yet — Settings → Data writes one file you can restore anywhere.'
+      : 'Last backup ' + status.days + ' days ago — Settings → Data writes a fresh one.'
+  );
+}
+
+/* --- installed app: home screen, and a copy that survives a cleaned browser --- */
+
+/** True when the page runs as an installed app rather than in a browser tab. */
+function installedApp() {
+  const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+  return Boolean(standalone) || window.navigator.standalone === true;
+}
+
+function installPlatform() {
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document)) return 'ios';
+  if (/Android/.test(ua)) return 'android';
+  return 'desktop';
+}
+
+function startInstall() {
+  if (installedApp()) {
+    toast('Already installed on this device');
+    return;
+  }
+
+  /* Chrome and Edge on Android and desktop fire beforeinstallprompt; the handler at the
+     top of this file keeps it so the button can raise the browser's own dialog. */
+  if (installPromptEvent) {
+    const event = installPromptEvent;
+    installPromptEvent = null;
+    try {
+      event.prompt();
+      const choice = event.userChoice;
+      if (choice && typeof choice.then === 'function') {
+        choice
+          .then((result) => toast(result && result.outcome === 'accepted' ? 'Installed' : 'Install dismissed'))
+          .catch(() => {
+            /* The user closed the dialog; nothing to report. */
+          });
+      }
+    } catch (error) {
+      showInstallSheet(installPlatform());
+    }
+    if (ui.section === 'settings') renderEditor();
+    return;
+  }
+
+  showInstallSheet(installPlatform());
+}
+
+/** The steps for this device, where the browser offers no install prompt of its own. */
+function showInstallSheet(platform) {
+  const previous = document.getElementById('install-sheet');
+  if (previous) previous.remove();
+
+  const steps =
+    platform === 'ios'
+      ? [
+          'Open this page in Safari (on iOS, only Safari adds a home-screen app).',
+          'Tap the Share button — the square with an arrow leaving it.',
+          'Choose “Add to Home Screen”, then tap Add.'
+        ]
+      : platform === 'android'
+      ? [
+          'Open the browser menu — the three dots.',
+          'Choose “Install app” or “Add to Home screen”.',
+          'Confirm, then open it from the home screen.'
+        ]
+      : [
+          'In Chrome or Edge, use the install button at the right of the address bar.',
+          'Or open the menu and choose “Install …” / “Apps → Install this site as an app”.',
+          'Firefox and Safari open it as a tab; the backup button below keeps the data safe instead.'
+        ];
+
+  const sheet = document.createElement('div');
+  sheet.id = 'install-sheet';
+  sheet.className = 'sheet';
+  sheet.innerHTML = `
+    <div class="sheet-card" role="dialog" aria-modal="true" aria-label="Install this app">
+      <div class="sheet-head">
+        <div>
+          <p class="sheet-title">Keep it on this device</p>
+          <p class="sheet-file">Installs from this page, no store and no account</p>
+        </div>
+        <button class="icon-btn" type="button" data-install-close title="Close" aria-label="Close">✕</button>
+      </div>
+      <p class="sheet-lead">Install it to keep working without losing your saved data: an installed app opens
+      from your home screen, and the browser stops treating it as a page it may clear when space runs short.</p>
+      <ol class="install-steps">${steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
+      <div class="sheet-actions">
+        <button class="btn btn-primary" type="button" data-install-backup>Back up now</button>
+        <button class="btn btn-ghost" type="button" data-install-close>Close</button>
+      </div>
+    </div>`;
+
+  document.body.appendChild(sheet);
+  sheet.addEventListener('click', (event) => {
+    if (event.target === sheet || event.target.closest('[data-install-close]')) {
+      sheet.remove();
+      return;
+    }
+    if (event.target.closest('[data-install-backup]')) {
+      sheet.remove();
+      exportFullBackup();
+    }
+  });
+
+  const close = sheet.querySelector('[data-install-close]');
+  if (close) close.focus({ preventScroll: true });
+}
+
 function storageUsage() {
   try {
     const raw =
@@ -3592,8 +3898,7 @@ function storageUsage() {
 }
 
 function hasAnyData() {
-  return JSON.stringify(state) !== JSON.stringify(emptyState());
-}
+  return JSON.stringify(state) !== JSON.stringify(emptyState());}
 
 function setStatus(text) {
   const el = document.getElementById('dock-status');
@@ -3954,6 +4259,10 @@ function init() {
   });
 
   if (hasAnyData()) showHint('Restored from this device');
+
+  /* A resume that has never been backed up, or not for a fortnight, gets one reminder per
+     session: this browser may clear its storage, and the file is the only way back. */
+  setTimeout(remindBackup, 1600);
 
   // A first visit gets the tour once; afterwards it is a button in Settings.
   if (!ui.tourSeen) {

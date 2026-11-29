@@ -91,6 +91,17 @@ async function onlyFormats(page: Page, keep: string[]): Promise<void> {
   }
 }
 
+/** The Screening card for the market on screen. */
+async function openRegionalCard(page: Page) {
+  await page.locator('#tabs [data-tab="screening"]').click();
+  const card = page.locator('.screen-card').filter({ hasText: 'Regional fit' }).first();
+  await expect(card).toBeVisible();
+  if (!(await card.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await card.locator('summary').click();
+  }
+  return card;
+}
+
 test('opens with the builder and the preview, and no console error', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (message) => {
@@ -250,4 +261,78 @@ test('Escape closes the region menu and returns to its button', async ({ page })
   await page.keyboard.press('Escape');
   await expect(page.locator('#region-menu')).toBeHidden();
   await expect(page.locator('#region-btn')).toBeFocused();
+});
+
+test('marks the words that break a rule, not the paragraph around them', async ({ page }) => {
+  await importFixture(page);
+  await page.locator('#regulations-toggle').check();
+  await page
+    .locator('[data-path="profile.summary"]')
+    .fill('Fifteen years in German automotive development. German citizen, open to relocation.');
+
+  /* The fixture is an American CV, so a nationality stated in the summary breaks that
+     market's rule. The phrase is what gets highlighted; the paragraph is not painted. */
+  const mark = page.locator('#resume mark.r-mark');
+  await expect(mark).toHaveCount(1);
+  await expect(mark).toHaveText('German citizen');
+  await expect(page.locator('#resume [data-r-anchor="summary"]')).toHaveClass(/is-flag-phrase/);
+});
+
+test('every Regional fit finding carries its own link, and another market is never a warning', async ({ page }) => {
+  await importFixture(page);
+  const card = await openRegionalCard(page);
+
+  // A warning that names a field offers the button that opens it.
+  await expect(card.locator('[data-action^="focus:"]').first()).toBeVisible();
+
+  /* The fixture keeps a separate GCC text without a photo. That is GCC's shortfall, not a
+     fault in the US CV on screen, so it is stated quietly and not as a warning. */
+  const gcc = card.locator('.screen-findings li').filter({ hasText: 'GCC text' }).first();
+  await expect(gcc).toHaveClass(/is-info/);
+  await expect(gcc.locator('[data-action="open-region-gcc"]')).toBeVisible();
+});
+
+test('Settings says when it was last backed up and offers to install', async ({ page }) => {
+  await importFixture(page);
+  await page.locator('#tabs [data-tab="settings"]').click();
+  await page.locator('[data-subtab="settings"][data-value="settings"]').click();
+
+  await expect(page.locator('#install-block')).toContainText('without losing your saved data');
+  await expect(page.locator('#install-block [data-action="install"]')).toBeVisible();
+
+  const lastBackup = page.locator('.data-row').filter({ hasText: 'Last backup' });
+  await expect(lastBackup).toContainText('never');
+
+  const path = await saveDownload(page, () => page.locator('[data-action="full-backup"]').first().click(), 'backup.json');
+  expect(JSON.parse(await readFile(path, 'utf8')).kind).toBe('full-backup');
+  await expect(lastBackup).not.toContainText('never');
+});
+
+test('a saved version keeps the display photo, not the archive copy', async ({ page }) => {
+  await importFixture(page);
+
+  // A portrait the size a phone produces, in the live resume only.
+  await page.evaluate(() => {
+    const key = 'gmoResumeManager.v2';
+    const live = JSON.parse(window.localStorage.getItem(key) || '{}');
+    live.profile.photo = 'data:image/png;base64,AAAA';
+    live.profile.photoFull = 'data:image/png;base64,' + 'B'.repeat(5000);
+    window.localStorage.setItem(key, JSON.stringify(live));
+  });
+  await page.reload();
+  await page.locator('[data-dock="save"]').click();
+
+  const sizes = await page.evaluate(() => {
+    const live = JSON.parse(window.localStorage.getItem('gmoResumeManager.v2') || '{}');
+    const kept = JSON.parse(window.localStorage.getItem('gmoResumeManager.history.v1') || '[]');
+    return {
+      versions: kept.length,
+      live: String((live.profile && live.profile.photoFull) || '').length,
+      kept: String((kept[0] && kept[0].state && kept[0].state.profile && kept[0].state.profile.photoFull) || '').length
+    };
+  });
+
+  expect(sizes.versions).toBeGreaterThan(0);
+  expect(sizes.live).toBeGreaterThan(1000);
+  expect(sizes.kept).toBe(0);
 });

@@ -10,6 +10,50 @@ function paintBuildBadge(): void {
   document.documentElement.dataset.build = BUILD_NUMBER;
 }
 
+/**
+ * The manifest, the icon and the touch icon live in `src/public/`, so their addresses are
+ * relative to the page itself and work under any sub-path. They are added here rather than
+ * in the page source because Vite rewrites relative asset links in HTML and would hash a
+ * file whose own paths must stay relative to it.
+ */
+function installLinks(): void {
+  const at = (name: string): string => new URL(name, document.baseURI).href;
+
+  const add = (rel: string, href: string, extra?: Record<string, string>): void => {
+    const link = document.createElement('link');
+    link.rel = rel;
+    link.href = href;
+    if (extra) {
+      for (const key of Object.keys(extra)) link.setAttribute(key, extra[key]);
+    }
+    document.head.appendChild(link);
+  };
+
+  add('manifest', at('manifest.webmanifest'));
+  add('icon', at('icon.svg'), { type: 'image/svg+xml' });
+  add('apple-touch-icon', at('icon.svg'));
+}
+
+/**
+ * Registers the service worker that makes the app installable and lets it open with no
+ * network. It is skipped in a plain dev server and anywhere it cannot run, and a failure
+ * is swallowed: an installed copy is a bonus, never a reason for the page to complain.
+ */
+function registerWorker(): void {
+  if (!('serviceWorker' in navigator)) return;
+
+  /* A driven browser has no one to install the app and no reason to keep a cached copy,
+     so the test suite runs without the worker in the way. */
+  if ((navigator as Navigator & { webdriver?: boolean }).webdriver) return;
+
+  const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].indexOf(location.hostname) !== -1;
+  if (!secure) return;
+
+  navigator.serviceWorker.register(new URL('sw.js', document.baseURI).href).catch(() => {
+    /* No offline copy; the app works exactly as before. */
+  });
+}
+
 // Console access for verification: await __gmoResumeTest() prints a full report.
 (window as unknown as Record<string, unknown>).__gmoResumeTest = async () => {
   const report = await runRoundTrip();
@@ -18,4 +62,6 @@ function paintBuildBadge(): void {
 };
 
 paintBuildBadge();
+installLinks();
 startBackground();
+registerWorker();

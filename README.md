@@ -40,8 +40,16 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
 - **Saved state at a glance** — the dock's status line says what is saved; on a phone and a tablet, where
   that line is hidden, the Save button carries a dot instead: green once saved, amber while there are
   unsaved changes. The issues tally shortens to a count ("3 issues · 1 serious") on a small screen.
+- **Install it, and back it up** — Settings → Keep it on this device adds the app to a home screen or an
+  app list, where it opens without a browser tab and the browser stops treating it as a page it may clear
+  to free space; a service worker keeps an offline copy, with page loads still network-first so a new build
+  arrives at once. Settings → Data shows when the last backup was written ("3 days ago, 27 Nov 2026", or
+  "never") and the app says so once a session when a backup is missing or a fortnight old.
 - **History** — a Save button (or Cmd/Ctrl+S) snapshots the whole resume into the browser:
-  up to 40 versions, each with restore, download and delete.
+  up to 40 versions, each with restore, download and delete. A version keeps the display copy of the
+  portrait rather than the upload, and History is capped by bytes as well as by count, dropping its oldest
+  versions before a save can fail — the resume on screen never stops saving because History filled the
+  browser's storage quota. The full-size portrait lives in the full backup.
 - **Screening** — a tab that scores the resume against the methods recruiters actually use: ATS
   parsing, the recruiter skim, a rubric against the advert's keywords, achievements, timeline
   gaps, STAR readiness, skills, verifiable certifications, working portfolio links, a
@@ -52,7 +60,9 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
   rules the resume is judged by: the page ceiling, whether nationality, visa status or a photo belong on
   the page, the language levels that market notices, and how references are handled. The Regional fit
   check is scored against that market, and the AI prompt is rewritten with the market's checklist. The
-  same choice is also in Screening.
+  same choice is also in Screening. Every finding on the Regional fit card carries a link to the field it
+  is about, and another market's unfinished text is stated quietly rather than as a fault in the CV on
+  screen.
 - **A headline weighted by market** — the score at the top of Screening is one number, a weighted
   average: each check counts by a multiplier set for the selected region, the market's own rules carry
   the largest share (×4), and the rest are tuned to what that market screens hardest. The guide lists
@@ -82,8 +92,11 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
   red.
 - **Regulations check** — a toggle in the preview header marks every field that breaks a resume
   convention: missing name, contact line or summary, a missing or reversed date, a bullet over 40
-  words, an expired certificate, a malformed link, a duplicated skill. Missing header fields show
-  as dashed placeholders, and tapping a marked line opens that field in the editor.
+  words, an expired certificate, a malformed link, a duplicated skill. The mark is as narrow as the
+  problem: a nationality stated in a summary lights the words "German citizen" rather than the
+  paragraph, a reversed date lights the dates line rather than the whole role, and only a block-level
+  fault (an empty summary, a role with no title) marks the block. Missing header fields show as dashed
+  placeholders, and tapping a marked line opens that field in the editor.
 - **Load a resume from JSON** — Settings → Data takes a pasted resume JSON and replaces every field
   at once, with the replaced version kept in History. Handy on a phone, where a file would otherwise
   have to go through the share sheet first.
@@ -146,6 +159,12 @@ are stored too, so switching sections or reloading never loses a field or your p
 Saved versions live in a separate `localStorage` key, so the repository and the deployed site
 never hold anyone's resume — the data exists only in the browser that entered it.
 
+A browser may clear that storage, so the app offers two ways out. Settings → Keep it on this
+device installs it — `manifest.webmanifest` plus a small service worker in `src/public/` — and an
+installed copy is no longer treated as a page a browser may evict, and opens with no network. And
+Settings → Data records when the last backup file was written and reminds you once a session when
+there is none or it is a fortnight old.
+
 ## Stack
 
 - TypeScript: `main.ts`, `background.ts`, `version.ts`, `releases.ts`, `format.ts`,
@@ -173,9 +192,11 @@ npm run test:e2e   # Playwright against the built app
 error, importing a full backup, the per-market note under the summary, the export and import suite, a
 PDF taken out and read back, the JSON export keeping every market text, a market keeping the text you
 leave it and getting it back, the region menu's one action for each state of the switch, the count on
-the region button, copying one text across asking first, and Escape returning to the button that
-opened the menu. CI runs the type check and the suite before it builds and deploys, so a broken
-editor or a lost export stops the deploy.
+the region button, copying one text across asking first, Escape returning to the button that opened the
+menu, a regulation mark lighting the words that break the rule and not the paragraph around them, a
+link on every Regional fit finding, another market's unfinished text staying quiet, the last-backup
+line moving off "never", and a saved version holding the display photo only. CI runs the type check
+and the suite before it builds and deploys, so a broken editor or a lost export stops the deploy.
 
 The preview server is pinned to `127.0.0.1:4173` on both sides, in `package.json` and in
 `playwright.config.ts`. Not for a network reason: Vite's preview listens on `localhost`, which a runner
@@ -193,6 +214,11 @@ repository, so the site works whether Pages is set to *GitHub Actions* or to *De
 Vite is configured with `base: './'`, so the build works from any sub-path, including
 `/gmo-resume-manager/`. The build number comes from `vite.config.ts` (`__BUILD_NUMBER__`,
 overridable with the `BUILD_NUMBER` environment variable).
+
+`src/public/` is copied to the root of the build: `manifest.webmanifest`, the two SVG icons the
+manifest and the page reference, and `sw.js`, the service worker that makes the app installable and
+lets an installed copy open offline. Bump the cache name inside `sw.js` when a change must not mix
+with an older offline copy.
 
 ## Files
 
