@@ -11,8 +11,8 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
 
 - **One dock** — there is no top header. The section tabs, the brand, the saved status, the build
   number and the three quick actions (Save, Import, Export) share a single bar fixed at the bottom:
-  one row on a desktop, two rows on a phone. The sections are Profile, Experience, Education (with
-  Certifications inside), Projects, Skills, Screening and Settings.
+  one row on a desktop, two rows on a phone. The sections are Profile, Experience,
+  Education &amp; certificates, Projects, Skills, Screening and Settings.
 - **Profile** — name, headline, contact details and a short summary, plus the fields the selected
   market expects: a photo, nationality, visa or residency status, availability, date of birth and
   marital status appear only where that market wants them (required in the GCC, right-to-work in ANZ,
@@ -25,7 +25,8 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
   highlights and tags.
 - **Education**, **Certifications**, **Projects**, **Skills** — repeatable, reorderable entries.
   Certifications carry issuer, issue date, expiry and a credential link, and render on the resume
-  as a four-column table under Education.
+  as a three-column table — certification, issuer, issued — under Education. The expiry date stays
+  in the editor and on the record, so a lapsed certificate still warns; it is not printed.
 - **Live preview** — updates on every keystroke and every settings change.
 - **Export** — inside Settings, one panel where any combination of PDF, DOCX, PNG, TXT, Markdown
   and JSON can be ticked; Download produces the file (or a ZIP for several) and hands it to the
@@ -43,8 +44,10 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
 - **Install it, and back it up** — Settings → Keep it on this device adds the app to a home screen or an
   app list, where it opens without a browser tab and the browser stops treating it as a page it may clear
   to free space; a service worker keeps an offline copy, with page loads still network-first so a new build
-  arrives at once. Settings → Data shows when the last backup was written ("3 days ago, 27 Nov 2026", or
-  "never") and the app says so once a session when a backup is missing or a fortnight old.
+  arrives at once. The same dialog is offered once, right after the app tour on a first visit, because that
+  is when the app has just explained itself. Settings → Data shows when the last backup was written
+  ("3 days ago, 27 Nov 2026", or "never") and the app says so once a session when a backup is missing or a
+  fortnight old.
 - **History** — a Save button (or Cmd/Ctrl+S) snapshots the whole resume into the browser:
   up to 40 versions, each with restore, download and delete. A version keeps the display copy of the
   portrait rather than the upload, and History is capped by bytes as well as by count, dropping its oldest
@@ -54,7 +57,10 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
   parsing, the recruiter skim, a rubric against the advert's keywords, achievements, timeline
   gaps, STAR readiness, skills, verifiable certifications, working portfolio links, a
   blind-screening view, and length. The LLM section builds a ready-to-send prompt to paste into
-  any chat model next to the exported .md file. Tapping a finding scrolls the live preview to
+  any chat model next to the exported .md file. It also carries a **conversion prompt**: paste it
+  into a model with any resume — a PDF, a Word file — and the answer is the JSON this app imports,
+  with a `notes` array listing every field the model could not fill instead of inventing one.
+  Tapping a finding scrolls the live preview to
   the exact role, entry or line it concerns and keeps it highlighted until the tab is left.
 - **Hiring regions** — a region button in the preview header (EMEA, US, GCC, APAC, LATAM, ANZ) sets the
   rules the resume is judged by: the page ceiling, whether nationality, visa status or a photo belong on

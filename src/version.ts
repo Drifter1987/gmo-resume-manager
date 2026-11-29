@@ -1,6 +1,6 @@
 declare const __BUILD_NUMBER__: string;
 
-export const APP_VERSION = '2.16.0';
+export const APP_VERSION = '2.17.0';
 
 /**
  * Filled in at build time by vite.config.ts: a timestamp such as

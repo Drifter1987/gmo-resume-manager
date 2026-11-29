@@ -16,6 +16,7 @@ import { runRoundTrip, formatReport } from './selftest';
 import {
   evaluateResume,
   buildLlmPrompt,
+  buildConversionPrompt,
   REGION_GUIDES,
   REGION_SCORE_WEIGHTS,
   CHECK_LABELS,
@@ -39,6 +40,8 @@ const HISTORY_LIMIT = 40;
 const HISTORY_BYTES = 1500000;
 /** One backup reminder a session, not one on every keystroke-heavy reload. */
 const BACKUP_HINT_KEY = 'gmoResumeManager.backupHint.v1';
+/** The install dialog is offered once a session, after the tour or from Settings. */
+const INSTALL_OFFER_KEY = 'gmoResumeManager.installOffer.v1';
 
 /* Chrome and Edge offer their own install dialog, but only from a user gesture, so the
    event is kept until the Settings button is pressed. */
@@ -1975,6 +1978,7 @@ function screeningHub() {
 function screenResultsHtml() {
   const report = evaluateResume(state);
   const prompt = buildLlmPrompt(state, report);
+  const conversion = buildConversionPrompt(state);
   const llm = report.checks.find((check) => check.id === 'llm') || null;
   const rest = report.checks.filter((check) => check.id !== 'llm');
 
@@ -1988,7 +1992,7 @@ function screenResultsHtml() {
       <button class="btn btn-sm" type="button" data-action="screen-collapse">Collapse all</button>
     </div>
     ${rest.map((check) => screenCard(check, report)).join('')}
-    ${llm ? llmCard(llm, prompt) : ''}
+    ${llm ? llmCard(llm, prompt, conversion) : ''}
   `;
 }
 
@@ -2053,7 +2057,7 @@ function jumpToResume(anchor) {
   setTimeout(() => el.classList.remove('is-flashed'), 1700);
 }
 
-function llmCard(check, prompt) {
+function llmCard(check, prompt, conversion) {
   return `<details class="screen-card is-info">
     <summary class="screen-head">
       <span class="screen-score">—</span>
@@ -2072,6 +2076,17 @@ function llmCard(check, prompt) {
         <button class="btn" type="button" data-action="export-md">Export resume as .md</button>
       </div>
       <pre class="prompt-box">${esc(prompt)}</pre>
+
+      <h4 class="screen-subtitle">Turn any resume into a file this app can import</h4>
+      <p class="screen-summary">Copy this prompt, attach the resume you already have — a PDF, a Word file,
+      anything a model can read — and it writes the JSON this app imports, with a note for every detail it
+      could not find instead of inventing one. Import the file, then let the checks here name what is still
+      missing for your market.</p>
+      <div class="screen-actions">
+        <button class="btn" type="button" data-action="copy-convert">Copy conversion prompt</button>
+        <button class="btn" type="button" data-action="copy-convert-schema">Copy the blank JSON</button>
+      </div>
+      <pre class="prompt-box">${esc(conversion)}</pre>
     </div>
   </details>`;
 }
@@ -2112,7 +2127,7 @@ async function exportScreenMd() {
 const SECTIONS = [
   { id: 'profile', label: 'Profile', group: 'main', render: profileEditor },
   { id: 'experience', label: 'Experience', group: 'main', render: experienceEditor },
-  { id: 'education', label: 'Education', group: 'main', render: educationHub },
+  { id: 'education', label: 'Education & certificates', group: 'main', render: educationHub },
   { id: 'projects', label: 'Projects', group: 'main', render: projectsEditor },
   { id: 'skills', label: 'Skills', group: 'main', render: skillsEditor },
   { id: 'screening', label: 'Screening', group: 'tool', render: screeningHub },
@@ -2372,12 +2387,22 @@ function endTour() {
   saveUi();
 }
 
+/**
+ * The tour reached its end or was skipped: mark it seen, then offer to install. This is the
+ * one moment the app asks for itself — the tour has just explained what it does, and a
+ * browser tab is the one place the resume's storage can be cleared without being asked.
+ */
+function finishTour() {
+  endTour();
+  if (!installedApp()) setTimeout(offerInstall, 400);
+}
+
 function renderTourStep(index) {
   const overlay = document.getElementById('app-tour');
   if (!overlay) return;
   const step = TOUR_STEPS[index];
   if (!step) {
-    endTour();
+    finishTour();
     return;
   }
 
@@ -2433,15 +2458,15 @@ function startTour(index) {
 
   overlay.addEventListener('click', (event) => {
     const at = Number(overlay.dataset.index || 0);
-    if (event.target.closest('[data-tour-skip]')) endTour();
+    if (event.target.closest('[data-tour-skip]')) finishTour();
     else if (event.target.closest('[data-tour-next]')) {
-      if (at === TOUR_STEPS.length - 1) endTour();
+      if (at === TOUR_STEPS.length - 1) finishTour();
       else renderTourStep(at + 1);
     } else if (event.target.closest('[data-tour-prev]')) renderTourStep(Math.max(0, at - 1));
   });
 
   overlay.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') endTour();
+    if (event.key === 'Escape') finishTour();
   });
 
   renderTourStep(index || 0);
@@ -2871,21 +2896,21 @@ function renderCertifications(items) {
         <td class="r-cert-name">${name}</td>
         <td>${esc(item.issuer || '')}</td>
         <td class="r-cert-date">${esc(item.date || '')}</td>
-        <td class="r-cert-date">${esc(item.expires || '')}</td>
       </tr>`;
     })
     .join('');
 
+  /* The expiry date is kept in the record — the Certifications check still warns when one has
+     lapsed — but it is not a column a reader of the resume needs. */
   return `<div class="r-table-wrap">
     <table class="r-table r-table-certs">
       <colgroup>
         <col class="col-name" />
         <col class="col-issuer" />
         <col class="col-date" />
-        <col class="col-date" />
       </colgroup>
       <thead>
-        <tr><th>Certification</th><th>Issuer</th><th>Issued</th><th>Expires</th></tr>
+        <tr><th>Certification</th><th>Issuer</th><th>Issued</th></tr>
       </thead>
       <tbody>${rows}</tbody>
     </table>
@@ -3533,6 +3558,19 @@ function handleAction(action, button) {
     return;
   }
 
+  if (action === 'copy-convert') {
+    copyRaw(
+      buildConversionPrompt(state),
+      'Conversion prompt copied — attach the resume you already have and paste it in'
+    );
+    return;
+  }
+
+  if (action === 'copy-convert-schema') {
+    copyRaw(blankResumeJson(), 'Blank JSON copied — paste it into any chat model with the resume');
+    return;
+  }
+
   if (action === 'export-md') {
     exportScreenMd();
     return;
@@ -3793,6 +3831,27 @@ function installPlatform() {
   return 'desktop';
 }
 
+/** An empty resume in the exact import format, for a model to fill in. */
+function blankResumeJson() {
+  return toJson(emptyState());
+}
+
+/**
+ * Asks once, right after the tour, on any tab that is not installed yet: this is where a
+ * browser may clear the resume's storage, and installing is the fix. The offer is kept for
+ * the session so it never becomes a nag, and Settings keeps the button for later.
+ */
+function offerInstall() {
+  if (installedApp()) return;
+  try {
+    if (window.sessionStorage.getItem(INSTALL_OFFER_KEY) === '1') return;
+    window.sessionStorage.setItem(INSTALL_OFFER_KEY, '1');
+  } catch (error) {
+    /* No session storage: the offer still shows, once per page load. */
+  }
+  showInstallSheet(installPlatform(), true);
+}
+
 function startInstall() {
   if (installedApp()) {
     toast('Already installed on this device');
@@ -3824,11 +3883,16 @@ function startInstall() {
   showInstallSheet(installPlatform());
 }
 
-/** The steps for this device, where the browser offers no install prompt of its own. */
-function showInstallSheet(platform) {
+/**
+ * The steps for this device, where the browser offers no install prompt of its own.
+ * `auto` is the version offered once after the tour: it says why on first load and gives
+ * a "Not now" rather than a Close.
+ */
+function showInstallSheet(platform, auto) {
   const previous = document.getElementById('install-sheet');
   if (previous) previous.remove();
 
+  const offersPrompt = Boolean(installPromptEvent);
   const steps =
     platform === 'ios'
       ? [
@@ -3855,18 +3919,26 @@ function showInstallSheet(platform) {
     <div class="sheet-card" role="dialog" aria-modal="true" aria-label="Install this app">
       <div class="sheet-head">
         <div>
-          <p class="sheet-title">Keep it on this device</p>
-          <p class="sheet-file">Installs from this page, no store and no account</p>
+          <p class="sheet-title">${auto ? 'Keep this resume on this device' : 'Keep it on this device'}</p>
+          <p class="sheet-file">Installs from this page — no store, no account, nothing to sign up to</p>
         </div>
         <button class="icon-btn" type="button" data-install-close title="Close" aria-label="Close">✕</button>
       </div>
-      <p class="sheet-lead">Install it to keep working without losing your saved data: an installed app opens
-      from your home screen, and the browser stops treating it as a page it may clear when space runs short.</p>
+      <p class="sheet-lead">Install it to keep working without losing your saved data. In a browser tab,
+      a browser may clear this page’s storage when space runs short; an installed app is not treated that
+      way, it opens from your home screen, and it opens offline.</p>
       <ol class="install-steps">${steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
       <div class="sheet-actions">
-        <button class="btn btn-primary" type="button" data-install-backup>Back up now</button>
-        <button class="btn btn-ghost" type="button" data-install-close>Close</button>
+        ${
+          offersPrompt
+            ? '<button class="btn btn-primary" type="button" data-install-prompt>Install now</button>'
+            : ''
+        }
+        <button class="btn${offersPrompt ? '' : ' btn-primary'}" type="button" data-install-backup>Back up instead</button>
+        <button class="btn btn-ghost" type="button" data-install-close>${auto ? 'Not now' : 'Close'}</button>
       </div>
+      <p class="fineprint">The backup is one .json file holding every field, every setting and the photo,
+      restorable on any device. Settings → Keep it on this device opens this again.</p>
     </div>`;
 
   document.body.appendChild(sheet);
@@ -3878,11 +3950,16 @@ function showInstallSheet(platform) {
     if (event.target.closest('[data-install-backup]')) {
       sheet.remove();
       exportFullBackup();
+      return;
+    }
+    if (event.target.closest('[data-install-prompt]')) {
+      sheet.remove();
+      startInstall();
     }
   });
 
-  const close = sheet.querySelector('[data-install-close]');
-  if (close) close.focus({ preventScroll: true });
+  const focusTarget = sheet.querySelector('[data-install-prompt]') || sheet.querySelector('[data-install-backup]');
+  if (focusTarget) focusTarget.focus({ preventScroll: true });
 }
 
 function storageUsage() {

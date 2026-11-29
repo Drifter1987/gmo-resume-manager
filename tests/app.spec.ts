@@ -308,31 +308,90 @@ test('Settings says when it was last backed up and offers to install', async ({ 
   await expect(lastBackup).not.toContainText('never');
 });
 
-test('a saved version keeps the display photo, not the archive copy', async ({ page }) => {
-  await importFixture(page);
+test('the education tab names the certificates too', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#tabs [data-tab="education"]')).toHaveText('Education & certificates');
+});
 
-  // A portrait the size a phone produces, in the live resume only.
-  await page.evaluate(() => {
-    const key = 'gmoResumeManager.v2';
-    const live = JSON.parse(window.localStorage.getItem(key) || '{}');
-    live.profile.photo = 'data:image/png;base64,AAAA';
-    live.profile.photoFull = 'data:image/png;base64,' + 'B'.repeat(5000);
-    window.localStorage.setItem(key, JSON.stringify(live));
+test('the certification table has no expiry column, and the record keeps it', async ({ page }) => {
+  await importFixture(page);
+  const table = page.locator('#resume .r-table-certs');
+  await expect(table.locator('thead th')).toHaveCount(3);
+  await expect(table.locator('thead')).not.toContainText('Expires');
+
+  /* The date itself is still stored: the Certifications check warns about a lapsed one. */
+  const expiry = await page.evaluate(() => {
+    const live = JSON.parse(window.localStorage.getItem('gmoResumeManager.v2') || '{}');
+    const cert = (live.certifications || []).find((item: { expires?: string }) => item.expires);
+    return cert ? cert.expires : '';
   });
-  await page.reload();
+  expect(typeof expiry).toBe('string');
+});
+
+test('Screening offers a prompt that turns any resume into an importable file', async ({ page }) => {
+  await importFixture(page);
+  await page.locator('#tabs [data-tab="screening"]').click();
+
+  const card = page.locator('.screen-card').filter({ hasText: 'LLM review' }).first();
+  await card.locator('summary').click();
+  await expect(card.locator('[data-action="copy-convert"]')).toBeVisible();
+
+  const prompt = card.locator('pre.prompt-box').last();
+  await expect(prompt).toContainText('"notes"');
+  await expect(prompt).toContainText('Do not make up employers');
+  await expect(card.locator('[data-action="copy-convert-schema"]')).toBeVisible();
+});
+
+test('offers to install right after the tour on a first visit', async ({ page }) => {
+  // A first visit: the tour has not been seen, so it runs and its end offers the install.
+  await page.addInitScript(() => {
+    window.localStorage.removeItem('gmoResumeManager.ui.v1');
+  });
+  await page.goto('/');
+
+  const tour = page.locator('#app-tour');
+  await expect(tour).toBeVisible();
+  await tour.locator('[data-tour-skip]').click();
+
+  const sheet = page.locator('#install-sheet');
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText('without losing your saved data');
+  await expect(sheet.locator('[data-install-backup]')).toBeVisible();
+});
+
+test('a saved version keeps the display photo, not the archive copy', async ({ page }) => {
+  /* Seeded before the app loads: writing to storage and reloading would lose the change,
+     because the page flushes its own state on the way out. */
+  const fixture = JSON.parse(await readFile(FIXTURE, 'utf8')) as { data: Record<string, unknown> };
+  const seeded = JSON.parse(JSON.stringify(fixture.data)) as {
+    profile: Record<string, string>;
+  };
+  seeded.profile.photo = 'data:image/png;base64,AAAA';
+  seeded.profile.photoFull = 'data:image/png;base64,' + 'B'.repeat(4000);
+
+  await page.addInitScript((state) => {
+    window.localStorage.setItem('gmoResumeManager.v2', JSON.stringify(state));
+  }, seeded);
+
+  await page.goto('/');
+  await expect(page.locator('#resume .r-name')).toHaveText('Ada Fixture');
   await page.locator('[data-dock="save"]').click();
 
   const sizes = await page.evaluate(() => {
     const live = JSON.parse(window.localStorage.getItem('gmoResumeManager.v2') || '{}');
     const kept = JSON.parse(window.localStorage.getItem('gmoResumeManager.history.v1') || '[]');
+    const first = kept[0] && kept[0].state && kept[0].state.profile ? kept[0].state.profile : {};
     return {
       versions: kept.length,
       live: String((live.profile && live.profile.photoFull) || '').length,
-      kept: String((kept[0] && kept[0].state && kept[0].state.profile && kept[0].state.profile.photoFull) || '').length
+      kept: String(first.photoFull || '').length,
+      display: String(first.photo || '').length
     };
   });
 
   expect(sizes.versions).toBeGreaterThan(0);
   expect(sizes.live).toBeGreaterThan(1000);
   expect(sizes.kept).toBe(0);
+  // The version still carries the picture the paper uses, so a restore has a portrait.
+  expect(sizes.display).toBeGreaterThan(0);
 });

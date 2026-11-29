@@ -1,4 +1,5 @@
 import type { Profile, RegionContent, RegionId, ResumeState } from './types';
+import { APP_VERSION } from './version';
 import { splitLines, splitList } from './util';
 import { missingRequiredFields, regionFields, visibleValue } from './fields';
 import { statedDetails, hasDetail } from './context';
@@ -2261,6 +2262,84 @@ export function buildLlmPrompt(state: ResumeState, report: ScreeningReport): str
   }
   lines.push('');
   lines.push(`The attached file is the resume. Read it fully, then score it as a ${region.label} recruiter would.`);
+
+  return lines.join('\n');
+}
+
+/**
+ * The prompt that turns any resume a model can read — a PDF, a Word file, text pasted from a
+ * profile — into the JSON this app imports, plus a note for everything it could not fill.
+ * It is deliberately strict about not inventing: a resume with empty fields is what the app's
+ * own checks are for, so a guessed phone number would be worse than a missing one.
+ */
+export function buildConversionPrompt(state: ResumeState): string {
+  const region = REGION_PROFILES[state.settings.region] || REGION_PROFILES.emea;
+  const lines: string[] = [];
+
+  lines.push('You are converting a resume into the JSON file that the GMO Résumé Manager app imports.');
+  lines.push('Read the attached resume (or the text pasted below it) and output one JSON object, and nothing else:');
+  lines.push('no explanation, no markdown fence, no comments. If you must say something, put it in the notes array.');
+  lines.push('');
+  lines.push('## The exact shape');
+  lines.push('{');
+  lines.push('  "app": "gmo-resume-manager",');
+  lines.push('  "schema": 2,');
+  lines.push('  "version": "' + APP_VERSION + '",');
+  lines.push('  "exportedAt": "<ISO 8601 timestamp>",');
+  lines.push('  "data": {');
+  lines.push('    "profile": {');
+  lines.push('      "name": "", "headline": "", "email": "", "phone": "", "location": "",');
+  lines.push('      "website": "", "linkedin": "", "summary": "", "photo": "", "photoFull": "",');
+  lines.push('      "nationality": "", "workAuth": "", "availability": "", "dateOfBirth": "", "maritalStatus": ""');
+  lines.push('    },');
+  lines.push('    "experience": [{ "id": "", "role": "", "company": "", "location": "", "start": "", "end": "", "current": false, "highlights": "", "tags": "" }],');
+  lines.push('    "education": [{ "id": "", "school": "", "degree": "", "field": "", "location": "", "start": "", "end": "", "details": "" }],');
+  lines.push('    "certifications": [{ "id": "", "name": "", "issuer": "", "date": "", "expires": "", "link": "" }],');
+  lines.push('    "projects": [{ "id": "", "name": "", "link": "", "description": "", "tech": "" }],');
+  lines.push('    "skills": [{ "id": "", "label": "", "items": "" }],');
+  lines.push('    "settings": {');
+  lines.push('      "theme": "dark", "colorMode": "color", "font": "sans", "density": "comfortable",');
+  lines.push('      "showSummary": true, "showTags": true, "target": "", "keywords": "",');
+  lines.push(`      "region": "${region.id}", "syncRegions": true,`);
+  lines.push('      "sections": { "experience": true, "education": true, "certifications": true, "projects": true, "skills": true }');
+  lines.push('    }');
+  lines.push('  },');
+  lines.push('  "notes": [{ "path": "profile.phone", "what": "no phone number on the resume", "fix": "add the number you want recruiters to call" }]');
+  lines.push('}');
+  lines.push('');
+  lines.push('## How to fill it');
+  lines.push('- Copy what the resume states, in its own words. Do not improve, translate, shorten or reorder it.');
+  lines.push('- `highlights` is one achievement per line, separated by \\n. Keep each bullet as written; do not split or merge.');
+  lines.push('- `tags` is a comma-separated list of the technologies or methods named for that role.');
+  lines.push('- `skills` is one group per line of the resume: `label` is the heading ("Languages", "Tools"), `items` is that line comma-separated.');
+  lines.push('- `start` and `end` keep the resume’s own date format ("Mar 2021", "2021", "01/2021"). Set `"current": true` when the role says Present.');
+  lines.push('- `expires` is a certificate expiry date when the resume states one; leave it empty when it does not.');
+  lines.push('- `website` and `linkedin` are the bare addresses the resume shows ("ada.dev", "linkedin.com/in/ada"), not prose.');
+  lines.push('- `photo` and `photoFull` stay empty strings: images are added inside the app.');
+  lines.push('- `id` may be left empty; the app assigns its own.');
+  lines.push(`- The resume is for the ${region.label} market, so fill the fields that market expects when the resume states them: ${region.personalNote}`);
+  lines.push('');
+  lines.push('## Never invent');
+  lines.push('- Do not make up employers, dates, metrics, degrees, certificates, skills or contact details.');
+  lines.push('- If the resume does not state something, leave that field an empty string.');
+  lines.push('- If you are unsure whether a value belongs (an ambiguous date, an unrecognised job title), put the most likely reading in the field and say so in `notes`.');
+  lines.push('');
+  lines.push('## The notes array');
+  lines.push('- Add one entry for every field you had to leave empty that a real resume would normally have, and for every value you were unsure about.');
+  lines.push('- `path` is the exact field path, such as `profile.email`, `experience.0.start`, `certifications.1.expires`.');
+  lines.push('- `what` says what is missing or doubtful in one short sentence, quoting the resume where it helps.');
+  lines.push('- `fix` says what the person should type, in one short sentence.');
+  lines.push('- Order the notes by how much they matter: contact details and dates first, wording last.');
+  lines.push('');
+  lines.push('## After the JSON');
+  lines.push('In the chat, restate the notes as a short numbered checklist so the person knows what to fill in.');
+  lines.push('Do not add a summary of the resume itself.');
+  lines.push('');
+  lines.push('## How the file is used');
+  lines.push('The JSON is imported with Import in the app, or pasted into Settings → Data → “Paste a resume JSON”.');
+  lines.push('An empty field is expected: the app’s Screening tab flags what that market still needs, and the');
+  lines.push('builder shows a note under each field another market fills differently. So an honest empty field is');
+  lines.push('worth more than a guess.');
 
   return lines.join('\n');
 }

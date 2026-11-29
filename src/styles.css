@@ -1250,9 +1250,9 @@ label.dock-btn { cursor: pointer; user-select: none; }
   line-height: 1.35;
 }
 
-.r-table .col-name { width: 44%; }
-.r-table .col-issuer { width: 26%; }
-.r-table .col-date { width: 15%; }
+.r-table .col-name { width: 52%; }
+.r-table .col-issuer { width: 30%; }
+.r-table .col-date { width: 18%; }
 
 .r-table th {
   padding: 0 8px 5px 0;
@@ -1701,6 +1701,14 @@ label.dock-btn { cursor: pointer; user-select: none; }
 .screen-card.is-bad .screen-status { color: var(--danger); }
 
 .screen-summary { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+
+.screen-subtitle {
+  margin: 18px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--heading);
+}
 
 .screen-standard { margin: 4px 0 0; font-size: 11px; line-height: 1.4; color: var(--muted); opacity: 0.85; }
 

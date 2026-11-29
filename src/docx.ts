@@ -106,11 +106,12 @@ export function buildDocx(state: ResumeState): Blob {
   };
 
   const certificationTable = (rows: ResumeState['certifications']): string => {
-    const widths = [4240, 2506, 1446, 1446];
+    /* Three columns: the expiry date stays in the record and is warned about separately. */
+    const widths = [4900, 3000, 1738];
     const grid = widths.map((width) => `<w:gridCol w:w="${width}"/>`).join('');
-    const head = ['CERTIFICATION', 'ISSUER', 'ISSUED', 'EXPIRES']
+    const head = ['CERTIFICATION', 'ISSUER', 'ISSUED']
       .map((label, index) =>
-        cell(widths[index], [{ text: label, bold: true, size: 7.5, color: MUTED }], index === 3, true)
+        cell(widths[index], [{ text: label, bold: true, size: 7.5, color: MUTED }], index === 2, true)
       )
       .join('');
     const body = rows
@@ -118,8 +119,7 @@ export function buildDocx(state: ResumeState): Blob {
         const cells = [
           cell(widths[0], [{ text: item.name, bold: true, size: 9 }]),
           cell(widths[1], [{ text: item.issuer, size: 9 }]),
-          cell(widths[2], [{ text: item.date, size: 9, color: MUTED }]),
-          cell(widths[3], [{ text: item.expires, size: 9, color: MUTED }], true)
+          cell(widths[2], [{ text: item.date, size: 9, color: MUTED }], true)
         ];
         return `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cells.join('')}</w:tr>`;
       })

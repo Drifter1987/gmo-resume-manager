@@ -9,6 +9,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.17.0',
+    name: 'Install offered after the tour, and a prompt that turns any resume into a file',
+    summary: 'The install dialog now appears by itself once, right after the app tour on a first visit; Screening gains a prompt that converts any resume into the JSON this app imports, with a note for every detail it could not find; the certification table loses its expiry column; and the Education tab names its certificates.',
+    notes: [
+      'Install is offered at the moment it makes sense: when the app tour ends, on a first visit, in any tab that is not installed yet. The dialog says why — in a browser tab the storage can be cleared when space runs short, while an installed app is not treated that way, opens from the home screen and opens offline. It is offered once a session, so it never becomes a nag, and Settings → Keep it on this device still opens it whenever asked.',
+      'The dialog also carries an “Install now” button where the browser offers its own prompt (Chrome and Edge), a “Back up instead” button, and the exact steps for the device when there is no prompt — on iOS, Share → Add to Home Screen.',
+      'Screening → LLM review now carries a second prompt: a generic instruction that turns any resume a model can read — a PDF, a Word file, text from a profile — into the JSON this app imports. It spells out the whole shape, field by field, with the rules that matter: copy only what the resume states, keep its own wording and dates, and never invent an employer, a metric or a phone number.',
+      'That prompt also asks for a notes array: one entry per field it had to leave empty or was unsure about, with the field path, what is missing and what to type. The model restates the notes in the chat, so the missing details are listed before they are imported, and the app’s own checks then name what that market still needs.',
+      'A “Copy the blank JSON” button beside it copies an empty resume in the exact import shape, for anyone who prefers to paste the skeleton into the chat instead of the full prompt.',
+      'Certifications no longer carry an expiry column, in the preview or in the PDF, PNG, DOCX and Markdown exports: an expiry date is a record to maintain, not something a reader needs beside the certificate. The date stays in the editor and on the record, so the Certifications check still warns when one has lapsed.',
+      'The Education tab is now “Education & certificates”, since that is what it holds — the education entries and the certification table under them.'
+    ]
+  },
+  {
     version: '2.16.0',
     name: 'Install it, back it up, and mark the words that are wrong',
     summary: 'The app installs to a home screen and works offline, Settings says when it was last backed up, a regulation mark lights only the words that break the rule, every Regional fit finding links to its field, and a saved version no longer carries the full-size photo.',

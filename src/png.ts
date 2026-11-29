@@ -185,8 +185,9 @@ export async function buildPngPages(state: ResumeState): Promise<Blob[]> {
   };
 
   const certificationTable = async (rows: ResumeState['certifications']) => {
+    /* Three columns: the expiry date stays in the record, not on the page. */
     const inner = PAGE_W - MARGIN * 2;
-    const widths = [0.44, 0.26, 0.15, 0.15].map((fraction) => fraction * inner);
+    const widths = [0.52, 0.3, 0.18].map((fraction) => fraction * inner);
     const xs: number[] = [];
     widths.reduce((x, width, index) => {
       xs[index] = MARGIN + x;
@@ -198,7 +199,7 @@ export async function buildPngPages(state: ResumeState): Promise<Blob[]> {
     const header = () => {
       font(700, 15);
       ctx.fillStyle = pal.muted;
-      ['CERTIFICATION', 'ISSUER', 'ISSUED', 'EXPIRES'].forEach((label, index) => ctx.fillText(label, xs[index], y));
+      ['CERTIFICATION', 'ISSUER', 'ISSUED'].forEach((label, index) => ctx.fillText(label, xs[index], y));
       y += 10 * K;
       hairline(MARGIN, PAGE_W - MARGIN, y, 1.2);
       y += 30 * K;
@@ -213,9 +214,8 @@ export async function buildPngPages(state: ResumeState): Promise<Blob[]> {
       const name = wrap(item.name, widths[0] - gap);
       font(400, 19);
       const issuer = wrap(item.issuer, widths[1] - gap);
-      const issued = wrap(item.date, widths[2] - gap);
-      const expires = wrap(item.expires, widths[3]);
-      const count = Math.max(1, name.length, issuer.length, issued.length, expires.length);
+      const issued = wrap(item.date, widths[2]);
+      const count = Math.max(1, name.length, issuer.length, issued.length);
       const height = count * line + 16 * K;
 
       if (y + height > PAGE_H - MARGIN - 12) {
@@ -232,7 +232,6 @@ export async function buildPngPages(state: ResumeState): Promise<Blob[]> {
       issuer.forEach((text, i) => ctx.fillText(text, xs[1], y + i * line));
       ctx.fillStyle = pal.muted;
       issued.forEach((text, i) => ctx.fillText(text, xs[2], y + i * line));
-      expires.forEach((text, i) => ctx.fillText(text, xs[3], y + i * line));
 
       const rowBottom = y + (count - 1) * line + 12 * K;
       if (index < rows.length - 1) hairline(MARGIN, PAGE_W - MARGIN, rowBottom, 1, true);

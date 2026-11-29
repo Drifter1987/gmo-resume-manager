@@ -75,13 +75,13 @@ export function toMarkdown(state: ResumeState): string {
 
   const certs = state.certifications.filter((item) => item.name);
   if (s.sections.certifications && certs.length) {
+    /* No expiry column: the record keeps it, the page does not need it. The column headers
+       are what the importer reads, so a three-column table still parses back in. */
     out.push('## Certifications', '');
-    out.push('| Certification | Issuer | Issued | Expires | Link |');
-    out.push('| --- | --- | --- | --- | --- |');
+    out.push('| Certification | Issuer | Issued | Link |');
+    out.push('| --- | --- | --- | --- |');
     certs.forEach((item) => {
-      out.push(
-        `| ${cell(item.name)} | ${cell(item.issuer)} | ${cell(item.date)} | ${cell(item.expires)} | ${cell(item.link)} |`
-      );
+      out.push(`| ${cell(item.name)} | ${cell(item.issuer)} | ${cell(item.date)} | ${cell(item.link)} |`);
     });
     out.push('');
   }

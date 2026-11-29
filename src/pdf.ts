@@ -128,7 +128,9 @@ export function buildPdf(state: ResumeState): Blob {
   };
 
   const certificationTable = (rows: ResumeState['certifications']) => {
-    const fractions = [0.44, 0.26, 0.15, 0.15];
+    /* Three columns: an expiry date is a record to maintain, not something a reader needs
+       beside the certificate, and the app still warns when one has lapsed. */
+    const fractions = [0.52, 0.3, 0.18];
     const gap = 10;
     const widths = fractions.map((fraction) => fraction * contentWidth);
     const xs: number[] = [];
@@ -142,7 +144,7 @@ export function buildPdf(state: ResumeState): Blob {
       font('bold', 7.5);
       doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
       doc.setCharSpace(0.8);
-      ['CERTIFICATION', 'ISSUER', 'ISSUED', 'EXPIRES'].forEach((label, index) => doc.text(label, xs[index], y));
+      ['CERTIFICATION', 'ISSUER', 'ISSUED'].forEach((label, index) => doc.text(label, xs[index], y));
       doc.setCharSpace(0);
       y += 5;
       rule(MARGIN, pageWidth - MARGIN, y, 0.6);
@@ -157,9 +159,8 @@ export function buildPdf(state: ResumeState): Blob {
       const name = doc.splitTextToSize(pdfText(item.name), widths[0] - gap) as string[];
       font('normal', 9);
       const issuer = doc.splitTextToSize(pdfText(item.issuer), widths[1] - gap) as string[];
-      const issued = doc.splitTextToSize(pdfText(item.date), widths[2] - gap) as string[];
-      const expires = doc.splitTextToSize(pdfText(item.expires), widths[3]) as string[];
-      const count = Math.max(1, name.length, issuer.length, issued.length, expires.length);
+      const issued = doc.splitTextToSize(pdfText(item.date), widths[2]) as string[];
+      const count = Math.max(1, name.length, issuer.length, issued.length);
       const height = count * line + 9;
 
       if (y + height > bottom) {
@@ -177,7 +178,6 @@ export function buildPdf(state: ResumeState): Blob {
       issuer.forEach((text, i) => doc.text(text, xs[1], y + i * line));
       doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
       issued.forEach((text, i) => doc.text(text, xs[2], y + i * line));
-      expires.forEach((text, i) => doc.text(text, xs[3], y + i * line));
 
       const rowBottom = y + (count - 1) * line + 5;
       if (index < rows.length - 1) rule(MARGIN, pageWidth - MARGIN, rowBottom, 0.5, true);
