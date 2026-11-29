@@ -1,12 +1,13 @@
 {
   "name": "gmo-resume-manager",
   "private": true,
-  "version": "2.17.0",
+  "version": "2.17.1",
   "type": "module",
   "description": "GMO Resume Manager — a resume and experience tracker with a WebGL backdrop.",
   "scripts": {
+    "icons": "node scripts/make-icons.mjs",
     "dev": "vite",
-    "build": "vite build",
+    "build": "npm run icons && vite build && node scripts/check-build.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test"

@@ -48,7 +48,24 @@ const INSTALL_OFFER_KEY = 'gmoResumeManager.installOffer.v1';
 let installPromptEvent = null;
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
+  /* The browser only offers this when the page is not installed, so it also clears a
+     remembered install that has since been removed from the device. */
+  if (ui.installed) {
+    ui.installed = false;
+    saveUi();
+  }
   installPromptEvent = event;
+  paintInstallButton();
+});
+
+/* The browser says when it finished installing. From then on the button reports it rather
+   than offering it again, so a second click can never try to add a second copy. */
+window.addEventListener('appinstalled', () => {
+  ui.installed = true;
+  saveUi();
+  installPromptEvent = null;
+  paintInstallButton();
+  toast('Installed — open it from your home screen');
 });
 
 /* -------------------------------------------------------------------- */
@@ -326,6 +343,8 @@ let ui = {
   tourSeen: false,
   /** When the resume was last backed up to a file, so the app can say how stale it is. */
   lastBackupAt: '',
+  /** True once the browser confirmed an install, so the button never offers it twice. */
+  installed: false,
   sub: { education: 'education', settings: 'settings' }
 };
 let history = [];
@@ -627,6 +646,7 @@ function loadUi() {
     if (typeof parsed.guidedStep === 'number' && parsed.guidedStep >= 0) ui.guidedStep = parsed.guidedStep;
     if (parsed.tourSeen === true) ui.tourSeen = true;
     if (typeof parsed.lastBackupAt === 'string' && parsed.lastBackupAt) ui.lastBackupAt = parsed.lastBackupAt;
+    if (parsed.installed === true) ui.installed = true;
     if (parsed.sub && typeof parsed.sub === 'object') {
       if (parsed.sub.education === 'certifications' || parsed.sub.education === 'education') {
         ui.sub.education = parsed.sub.education;
@@ -1588,16 +1608,22 @@ function settingsEditor() {
     <section class="setting-block" id="install-block">
       <h3 class="setting-title">Keep it on this device</h3>
       ${
-        installedApp()
-          ? `<p class="setting-note">Installed: this is running from your home screen or app list, not a browser
-      tab, and the browser does not treat it as a page it may clear to free space.</p>`
+        installDone()
+          ? `<p class="setting-note">Installed: open it from your home screen or app list. The browser no
+      longer treats it as a page it may clear to free space, and it opens offline.</p>
+      <div class="verify-row">
+        <button class="btn" type="button" data-action="install">Installed on this device</button>
+        <span class="setting-note">Nothing left to do — the button reports it rather than installing a
+        second copy.</span>
+      </div>`
           : `<p class="setting-note">Install it to keep working without losing your saved data: an installed app
       opens from your home screen, and the browser stops treating it as a page it may evict when space runs
       short. It also opens offline once it has loaded here.</p>
       <div class="verify-row">
-        <button class="btn btn-primary" type="button" data-action="install">Add to Home Screen</button>
-        <span class="setting-note">Uses the browser’s own install prompt where it offers one, and shows the
-        exact steps for this device where it does not.</span>
+        <button class="btn btn-primary" type="button" data-action="install">Install on this device</button>
+        <span class="setting-note">One click where the browser offers its own install prompt (Chrome, Edge,
+        Android); the exact steps for this device where it does not — on iPhone, Share → Add to Home
+        Screen. The button in the preview header does the same and is always in reach.</span>
       </div>`
       }
     </section>
@@ -2439,11 +2465,18 @@ function renderTourStep(index) {
 
   const cardWidth = Math.min(320, window.innerWidth - 32);
   card.style.width = cardWidth + 'px';
-  const below = rect.bottom + 12;
-  const height = card.offsetHeight || 180;
-  const placeAbove = below + height > window.innerHeight - 12 && rect.top > height + 20;
   card.style.left = Math.max(12, Math.min(rect.left, window.innerWidth - cardWidth - 12)) + 'px';
-  card.style.top = (placeAbove ? Math.max(12, rect.top - height - 12) : below) + 'px';
+
+  /* The card is placed under the highlighted element, and above it when there is no room
+     below. Either way it is clamped into the window: a highlighted panel taller than the
+     screen used to push the card — and its Next button — off the bottom. */
+  const height = card.offsetHeight || 180;
+  const margin = 12;
+  let top = rect.bottom + margin;
+  if (top + height > window.innerHeight - margin) top = rect.top - height - margin;
+  if (top < margin) top = margin;
+  top = Math.max(margin, Math.min(top, window.innerHeight - height - margin));
+  card.style.top = top + 'px';
 
   overlay.dataset.index = String(index);
 }
@@ -3824,6 +3857,23 @@ function installedApp() {
   return Boolean(standalone) || window.navigator.standalone === true;
 }
 
+/**
+ * Installed, as the interface understands it: either this window is the installed app, or
+ * the browser confirmed an install from this page earlier. The second half matters on iOS,
+ * where a tab cannot tell that its own app now sits on the home screen.
+ */
+function installDone() {
+  return installedApp() || ui.installed === true;
+}
+
+/** The header button is a one-click install, and disappears once there is nothing to do. */
+function paintInstallButton() {
+  const button = document.getElementById('install-btn');
+  if (!button) return;
+  button.hidden = installDone();
+  button.title = installDone() ? 'Installed on this device' : 'Install this app on this device';
+}
+
 function installPlatform() {
   const ua = navigator.userAgent || '';
   if (/iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document)) return 'ios';
@@ -3842,7 +3892,7 @@ function blankResumeJson() {
  * the session so it never becomes a nag, and Settings keeps the button for later.
  */
 function offerInstall() {
-  if (installedApp()) return;
+  if (installDone()) return;
   try {
     if (window.sessionStorage.getItem(INSTALL_OFFER_KEY) === '1') return;
     window.sessionStorage.setItem(INSTALL_OFFER_KEY, '1');
@@ -3853,8 +3903,8 @@ function offerInstall() {
 }
 
 function startInstall() {
-  if (installedApp()) {
-    toast('Already installed on this device');
+  if (installDone()) {
+    toast('Already installed on this device — open it from your home screen');
     return;
   }
 
@@ -3864,15 +3914,23 @@ function startInstall() {
     const event = installPromptEvent;
     installPromptEvent = null;
     try {
-      event.prompt();
-      const choice = event.userChoice;
-      if (choice && typeof choice.then === 'function') {
-        choice
-          .then((result) => toast(result && result.outcome === 'accepted' ? 'Installed' : 'Install dismissed'))
-          .catch(() => {
-            /* The user closed the dialog; nothing to report. */
-          });
-      }
+      /* prompt() returns a promise in current browsers and nothing in older ones;
+         userChoice is a promise in both. */
+      const raised = event.prompt();
+      const ready =
+        raised && typeof raised.then === 'function' ? raised.then(() => event.userChoice) : event.userChoice;
+      Promise.resolve(ready)
+        .then((result) => {
+          if (result && result.outcome === 'accepted') {
+            ui.installed = true;
+            saveUi();
+            paintInstallButton();
+            toast('Installed — open it from your home screen');
+          } else {
+            toast('Install dismissed — the button stays here');
+          }
+        })
+        .catch(() => toast('Install dismissed — the button stays here'));
     } catch (error) {
       showInstallSheet(installPlatform());
     }
@@ -4328,6 +4386,12 @@ function init() {
   renderEditor();
   renderPreview();
   setStatus('Saved on this device');
+
+  /* Running from the home screen counts as installed, so the button is not offered there. */
+  if (installedApp()) ui.installed = true;
+  paintInstallButton();
+  const headerInstall = document.getElementById('install-btn');
+  if (headerInstall) headerInstall.addEventListener('click', () => startInstall());
 
   requestAnimationFrame(() => {
     window.scrollTo(0, 0);

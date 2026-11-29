@@ -11,15 +11,16 @@ function paintBuildBadge(): void {
 }
 
 /**
- * The manifest, the icon and the touch icon live in `src/public/`, so their addresses are
- * relative to the page itself and work under any sub-path. They are added here rather than
- * in the page source because Vite rewrites relative asset links in HTML and would hash a
- * file whose own paths must stay relative to it.
+ * The icons and the manifest live in `src/public/`, so their addresses are relative to the
+ * page itself and work under any sub-path. The page links them directly; this only fills a
+ * gap if one is missing, because a second manifest link confuses the browser about which
+ * file to read.
  */
 function installLinks(): void {
   const at = (name: string): string => new URL(name, document.baseURI).href;
 
   const add = (rel: string, href: string, extra?: Record<string, string>): void => {
+    if (document.querySelector(`link[rel="${rel}"]`)) return;
     const link = document.createElement('link');
     link.rel = rel;
     link.href = href;
@@ -30,8 +31,8 @@ function installLinks(): void {
   };
 
   add('manifest', at('manifest.webmanifest'));
-  add('icon', at('icon.svg'), { type: 'image/svg+xml' });
-  add('apple-touch-icon', at('icon.svg'));
+  add('apple-touch-icon', at('apple-touch-icon.png'));
+  if (!document.querySelector('link[rel="icon"]')) add('icon', at('icon.svg'), { type: 'image/svg+xml' });
 }
 
 /**

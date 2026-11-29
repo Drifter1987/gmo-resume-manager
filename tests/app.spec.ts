@@ -359,6 +359,85 @@ test('offers to install right after the tour on a first visit', async ({ page })
   await expect(sheet.locator('[data-install-backup]')).toBeVisible();
 });
 
+test('every tour step keeps its card and its Next button on screen', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.removeItem('gmoResumeManager.ui.v1');
+  });
+  await page.goto('/');
+
+  const tour = page.locator('#app-tour');
+  await expect(tour).toBeVisible();
+
+  /* The card used to be placed under its highlight unconditionally, so a step pointing at
+     the whole editor put it — and the Next button — below the bottom of the screen. */
+  for (let step = 0; step < 12; step += 1) {
+    if (!(await tour.isVisible())) break;
+    const next = tour.locator('[data-tour-next]');
+    await expect(next).toBeVisible();
+
+    const box = await tour.locator('.tour-card').boundingBox();
+    expect(box).not.toBeNull();
+    const size = page.viewportSize();
+    expect(size).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(size!.height + 1);
+
+    await next.click();
+  }
+
+  await expect(tour).toHaveCount(0);
+});
+
+test('the install button sits in the header, on a phone as well', async ({ page }) => {
+  await page.goto('/');
+
+  const button = page.locator('#install-btn');
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute('aria-label', /Install this app/);
+
+  await button.click();
+  const sheet = page.locator('#install-sheet');
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText(/Keep (this resume|it) on this device/);
+
+  await sheet.locator('[data-install-close]').first().click();
+  await expect(sheet).toHaveCount(0);
+});
+
+test('installed once is enough: the button goes, and asking again says so', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#install-btn')).toBeVisible();
+
+  // The browser's own event, fired when it finishes installing.
+  await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+
+  await expect(page.locator('#install-btn')).toBeHidden();
+
+  await page.locator('#tabs [data-tab="settings"]').click();
+  await page.locator('[data-subtab="settings"][data-value="settings"]').click();
+  const block = page.locator('#install-block');
+  await expect(block).toContainText('Installed');
+  await block.locator('[data-action="install"]').click();
+  await expect(page.locator('#toast')).toContainText('Already installed');
+});
+
+test('every tab renders its panel, and the settings sub-tabs render theirs', async ({ page }) => {
+  await page.goto('/');
+
+  for (const tab of ['profile', 'experience', 'education', 'projects', 'skills', 'screening', 'settings']) {
+    await page.locator(`#tabs [data-tab="${tab}"]`).click();
+    const panel = page.locator('#editor-panel');
+    await expect(panel).not.toBeEmpty();
+    await expect(panel).toContainText(/\S/);
+  }
+
+  await page.locator('#tabs [data-tab="settings"]').click();
+  for (const sub of ['settings', 'export', 'history', 'releases']) {
+    await page.locator(`[data-subtab="settings"][data-value="${sub}"]`).click();
+    await expect(page.locator('#editor-panel')).not.toBeEmpty();
+  }
+});
+
 test('a saved version keeps the display photo, not the archive copy', async ({ page }) => {
   /* Seeded before the app loads: writing to storage and reloading would lose the change,
      because the page flushes its own state on the way out. */

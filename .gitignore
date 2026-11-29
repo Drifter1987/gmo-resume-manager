@@ -4,3 +4,9 @@ node_modules/
 test-results/
 playwright-report/
 blob-report/
+
+# Written by scripts/make-icons.mjs at build time, so the shapes live in code only.
+src/public/icon-192.png
+src/public/icon-512.png
+src/public/apple-touch-icon.png
+src/public/favicon-32.png

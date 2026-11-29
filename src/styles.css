@@ -2364,10 +2364,13 @@ label.dock-btn { cursor: pointer; user-select: none; }
 .tour-card {
   position: fixed;
   padding: 14px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
   border: 1px solid var(--green-line);
   border-radius: 12px;
   background: var(--panel);
   box-shadow: var(--shadow);
+  z-index: 2;
 }
 
 .tour-card h3 { margin: 2px 0 6px; font-size: 14px; color: var(--gold); }
@@ -2383,8 +2386,37 @@ label.dock-btn { cursor: pointer; user-select: none; }
 
 .tour-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .tour-spacer { flex: 1 1 auto; }
+.tour-actions .btn { flex: 0 0 auto; }
 
 .tour-card .btn-ghost { padding-left: 0; }
+
+/* ---------- install: a button in the header, and the dialog it opens ---------- */
+
+.install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  min-height: 34px;
+  border: 1px solid var(--green-line);
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.install-btn svg { width: 15px; height: 15px; }
+.install-btn:hover { border-color: var(--green); color: var(--green); }
+.install-btn:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.install-btn[hidden] { display: none; }
+.install-btn span { display: none; }
+
+@media (min-width: 900px) {
+  .install-btn span { display: inline; }
+}
 
 /* ---------- responsive ---------- */
 

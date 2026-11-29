@@ -9,6 +9,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.17.1',
+    name: 'A real install button, and a tour that keeps its Next',
+    summary: 'The app can now actually be installed — PNG icons, a manifest the browser reads at once, and a one-click Install in the preview header on every device — the install message never adds a second copy, and the tour no longer loses its Next button on a tall step.',
+    notes: [
+      'The install did not work before: the manifest offered only SVG icons, and Chromium needs a PNG of at least 144px before it will install a page or offer its own prompt. Two PNGs, a 180px touch icon and a favicon are now generated at build time by scripts/make-icons.mjs — no design tool, no committed binaries — and the manifest lists them.',
+      'The manifest is now linked from the page itself rather than added by a script after load, so the browser sees it while deciding whether the page can be installed, and the service worker it registers the same visit is the second half of that decision.',
+      'A build check, scripts/check-build.mjs, fails the build if the manifest link is missing, absolute (which breaks under /gmo-resume-manager/), points at a file that is not there, or if the icons or the worker are missing. All of those fail silently in a browser, which is how the previous version shipped without an install button.',
+      'Install is one click where the browser offers its own dialog — Chrome, Edge, Android — and a precise three-step sheet where it does not: on iPhone, Share → Add to Home Screen. The button now sits in the preview header as well as in Settings, so it is in reach on a phone, and it is icon-only there to leave the header room.',
+      'Once installed, the button leaves the header and Settings says “Installed on this device”. Pressing it again says “Already installed on this device — open it from your home screen” rather than trying to add a second copy; the state is remembered, so it holds on the next visit too.',
+      'The app tour no longer loses its Next button. The card was placed under the highlighted element even when that element was the whole editor — taller than the screen — which pushed the card and its buttons below the bottom of the page. It is now clamped into the window and scrolls inside itself if a step is long.',
+      'The browser suite grew to 21 specs: every tour step with its card and Next button on screen, the header install button on a phone viewport, the sheet it opens, the installed state and its second-click message, and every tab and settings sub-tab rendering its panel.'
+    ]
+  },
+  {
     version: '2.17.0',
     name: 'Install offered after the tour, and a prompt that turns any resume into a file',
     summary: 'The install dialog now appears by itself once, right after the app tour on a first visit; Screening gains a prompt that converts any resume into the JSON this app imports, with a note for every detail it could not find; the certification table loses its expiry column; and the Education tab names its certificates.',

@@ -41,11 +41,14 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
 - **Saved state at a glance** — the dock's status line says what is saved; on a phone and a tablet, where
   that line is hidden, the Save button carries a dot instead: green once saved, amber while there are
   unsaved changes. The issues tally shortens to a count ("3 issues · 1 serious") on a small screen.
-- **Install it, and back it up** — Settings → Keep it on this device adds the app to a home screen or an
-  app list, where it opens without a browser tab and the browser stops treating it as a page it may clear
-  to free space; a service worker keeps an offline copy, with page loads still network-first so a new build
-  arrives at once. The same dialog is offered once, right after the app tour on a first visit, because that
-  is when the app has just explained itself. Settings → Data shows when the last backup was written
+- **Install it, and back it up** — a one-click Install button in the preview header and in Settings →
+  Keep it on this device. Where the browser offers its own install dialog (Chrome, Edge, Android) the
+  button raises it; where it does not — Safari on iPhone, Firefox — it shows that device's exact steps
+  (Share → Add to Home Screen). Installed, the app opens without a browser tab, the browser stops
+  treating it as a page it may clear to free space, and a service worker keeps an offline copy, with
+  page loads still network-first so a new build arrives at once. The button leaves the header once
+  installed, and pressing it again says so rather than adding a second copy. The same dialog is offered
+  once, right after the app tour on a first visit. Settings → Data shows when the last backup was written
   ("3 days ago, 27 Nov 2026", or "never") and the app says so once a session when a backup is missing or a
   fortnight old.
 - **History** — a Save button (or Cmd/Ctrl+S) snapshots the whole resume into the browser:
@@ -188,11 +191,20 @@ there is none or it is a fortnight old.
 ```
 npm install
 npm run dev        # dev server
-npm run build      # production build into dist/
+npm run icons      # write the PNG icons the build and the install need
+npm run build      # icons, then the production build into dist/, then a build check
 npm run preview    # serve the build on 127.0.0.1:4173
 npm run typecheck  # tsc --noEmit
 npm run test:e2e   # Playwright against the built app
 ```
+
+`npm run icons` writes `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` and `favicon-32.png`
+into `src/public/`, from the shapes in `scripts/make-icons.mjs` — no design tool, and the binaries are
+not committed. Chromium will not install a page without a PNG icon of at least 144px, which is why they
+exist. `npm run build` ends with `scripts/check-build.mjs`, which fails the build if the built page has
+no manifest link, if that link is absolute (which breaks under `/gmo-resume-manager/`), if it points at
+a file that is not in the build, or if the icons or the service worker are missing: each of those fails
+silently in a browser.
 
 `npm run test:e2e` builds the app, serves it and drives it in Chromium: a first load with no console
 error, importing a full backup, the per-market note under the summary, the export and import suite, a
