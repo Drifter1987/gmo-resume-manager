@@ -11,8 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <script type="module" crossorigin src="./assets/index-Dxgmt4Mr.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-bYpmPfbG.css">
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <script type="module" crossorigin src="./assets/index-CVH776Ay.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-JueG5fgD.css">
 </head>
 <body>
   <canvas id="bg-canvas" class="bg-canvas" aria-hidden="true"></canvas>
@@ -32,6 +36,14 @@
           Live preview
         </span>
         <div class="preview-tools">
+          <button class="install-btn" type="button" id="install-btn" title="Install this app on this device"
+            aria-label="Install this app on this device">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 3.4v10.4m0 0 3.6-3.6M12 13.8 8.4 10.2M5 16.6v2.2h14v-2.2"
+                fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>Install</span>
+          </button>
           <div class="region-picker">
             <button class="region-btn" type="button" id="region-btn" aria-haspopup="dialog" aria-expanded="false"
               title="Hiring region: sets the screening rules and the AI prompt">
