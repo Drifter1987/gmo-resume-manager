@@ -1,11 +1,7 @@
 import { DATA_MARKER, encodeSnapshot, snapshot, wrapPayload } from './data';
 import { logisticsLine } from './fields';
 import type { ResumeState } from './types';
-import { dateRange, slugify, splitLines, splitList } from './util';
-
-export function fileNameBase(state: ResumeState): string {
-  return slugify(state.profile.name || 'resume') + '-resume';
-}
+import { dateRange, splitLines, splitList } from './util';
 
 export function toJson(state: ResumeState): string {
   return JSON.stringify(snapshot(state), null, 2);
