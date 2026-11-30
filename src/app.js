@@ -3945,46 +3945,64 @@ function startInstall() {
  * The steps for this device, where the browser offers no install prompt of its own.
  * `auto` is the version offered once after the tour: it says why on first load and gives
  * a "Not now" rather than a Close.
+ *
+ * On iOS no page can add itself to the home screen — `navigator.share` opens the system
+ * sheet, which has no "Add to Home Screen" entry; that lives in Safari's own share panel.
+ * So the iPhone version is a guide with an arrow at Safari's toolbar, which is as close to
+ * one press as the platform allows.
  */
 function showInstallSheet(platform, auto) {
   const previous = document.getElementById('install-sheet');
   if (previous) previous.remove();
 
   const offersPrompt = Boolean(installPromptEvent);
+  /* Chrome and Edge only offer their install dialog once the offline worker is in charge,
+     which is one load after the first visit. Say so, with the reload that fixes it. */
+  const needsReload =
+    !offersPrompt && platform !== 'ios' && 'serviceWorker' in navigator && !navigator.serviceWorker.controller;
+
   const steps =
     platform === 'ios'
       ? [
-          'Open this page in Safari (on iOS, only Safari adds a home-screen app).',
-          'Tap the Share button — the square with an arrow leaving it.',
-          'Choose “Add to Home Screen”, then tap Add.'
+          'Tap Share in Safari’s toolbar — the square with an arrow leaving it.',
+          'Scroll the sheet that opens and choose “Add to Home Screen”.',
+          'Tap Add. The app then opens from your home screen, with no address bar.'
         ]
       : platform === 'android'
       ? [
-          'Open the browser menu — the three dots.',
-          'Choose “Install app” or “Add to Home screen”.',
+          'Tap Install now below if it is offered — that is Android’s own dialog.',
+          'Otherwise open the browser menu and choose “Install app”.',
           'Confirm, then open it from the home screen.'
         ]
       : [
-          'In Chrome or Edge, use the install button at the right of the address bar.',
-          'Or open the menu and choose “Install …” / “Apps → Install this site as an app”.',
-          'Firefox and Safari open it as a tab; the backup button below keeps the data safe instead.'
+          'Press Install now below — that is the browser’s own install dialog.',
+          'If it is not offered yet, reload once: the browser waits for the offline worker.',
+          'Firefox and Safari open it as a tab; the backup button keeps the data safe instead.'
         ];
 
   const sheet = document.createElement('div');
   sheet.id = 'install-sheet';
-  sheet.className = 'sheet';
+  sheet.className = platform === 'ios' && !offersPrompt ? 'sheet is-guide' : 'sheet';
   sheet.innerHTML = `
     <div class="sheet-card" role="dialog" aria-modal="true" aria-label="Install this app">
       <div class="sheet-head">
         <div>
           <p class="sheet-title">${auto ? 'Keep this resume on this device' : 'Keep it on this device'}</p>
-          <p class="sheet-file">Installs from this page — no store, no account, nothing to sign up to</p>
+          <p class="sheet-file">${
+            platform === 'ios'
+              ? 'Two taps in Safari — nothing to download, no account'
+              : 'Installs from this page — no store, no account, nothing to sign up to'
+          }</p>
         </div>
         <button class="icon-btn" type="button" data-install-close title="Close" aria-label="Close">✕</button>
       </div>
-      <p class="sheet-lead">Install it to keep working without losing your saved data. In a browser tab,
-      a browser may clear this page’s storage when space runs short; an installed app is not treated that
-      way, it opens from your home screen, and it opens offline.</p>
+      <p class="sheet-lead">${
+        platform === 'ios' && !offersPrompt
+          ? 'Safari does not let a page add itself to the home screen, so this is the shortest way: tap the arrow below, then Add to Home Screen. An installed app opens without the address bar, keeps its own copy of your resume, and the browser stops treating it as a page it may clear.'
+          : needsReload
+          ? 'One reload first: the browser only offers its install dialog once this page’s offline worker is in charge, which happens on the load after the first visit. Reload, then press Install again and the browser’s own dialog appears — no menu to hunt through, and nothing to lose: an installed app keeps working without losing your saved data.'
+          : 'Install it to keep working without losing your saved data. In a browser tab, a browser may clear this page’s storage when space runs short; an installed app is not treated that way, it opens from your home screen, and it opens offline.'
+      }</p>
       <ol class="install-steps">${steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
       <div class="sheet-actions">
         ${
@@ -3992,12 +4010,14 @@ function showInstallSheet(platform, auto) {
             ? '<button class="btn btn-primary" type="button" data-install-prompt>Install now</button>'
             : ''
         }
-        <button class="btn${offersPrompt ? '' : ' btn-primary'}" type="button" data-install-backup>Back up instead</button>
+        ${needsReload ? '<button class="btn btn-primary" type="button" data-install-reload>Reload now</button>' : ''}
+        <button class="btn${offersPrompt || needsReload ? '' : ' btn-primary'}" type="button" data-install-backup>Back up instead</button>
         <button class="btn btn-ghost" type="button" data-install-close>${auto ? 'Not now' : 'Close'}</button>
       </div>
       <p class="fineprint">The backup is one .json file holding every field, every setting and the photo,
       restorable on any device. Settings → Keep it on this device opens this again.</p>
-    </div>`;
+    </div>
+    ${platform === 'ios' && !offersPrompt ? '<span class="sheet-arrow" aria-hidden="true"></span>' : ''}`;
 
   document.body.appendChild(sheet);
   sheet.addEventListener('click', (event) => {
@@ -4010,13 +4030,20 @@ function showInstallSheet(platform, auto) {
       exportFullBackup();
       return;
     }
+    if (event.target.closest('[data-install-reload]')) {
+      window.location.reload();
+      return;
+    }
     if (event.target.closest('[data-install-prompt]')) {
       sheet.remove();
       startInstall();
     }
   });
 
-  const focusTarget = sheet.querySelector('[data-install-prompt]') || sheet.querySelector('[data-install-backup]');
+  const focusTarget =
+    sheet.querySelector('[data-install-prompt]') ||
+    sheet.querySelector('[data-install-reload]') ||
+    sheet.querySelector('[data-install-backup]');
   if (focusTarget) focusTarget.focus({ preventScroll: true });
 }
 

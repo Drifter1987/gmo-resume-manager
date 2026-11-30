@@ -41,16 +41,18 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
 - **Saved state at a glance** — the dock's status line says what is saved; on a phone and a tablet, where
   that line is hidden, the Save button carries a dot instead: green once saved, amber while there are
   unsaved changes. The issues tally shortens to a count ("3 issues · 1 serious") on a small screen.
-- **Install it, and back it up** — a one-click Install button in the preview header and in Settings →
-  Keep it on this device. Where the browser offers its own install dialog (Chrome, Edge, Android) the
-  button raises it; where it does not — Safari on iPhone, Firefox — it shows that device's exact steps
-  (Share → Add to Home Screen). Installed, the app opens without a browser tab, the browser stops
-  treating it as a page it may clear to free space, and a service worker keeps an offline copy, with
-  page loads still network-first so a new build arrives at once. The button leaves the header once
-  installed, and pressing it again says so rather than adding a second copy. The same dialog is offered
-  once, right after the app tour on a first visit. Settings → Data shows when the last backup was written
-  ("3 days ago, 27 Nov 2026", or "never") and the app says so once a session when a backup is missing or a
-  fortnight old.
+- **Install it, and back it up** — a one-press Install button in the preview header and in Settings →
+  Keep it on this device. On Chrome, Edge and Android it raises the browser's own install dialog; when
+  the browser has not offered it yet, it says so and gives a Reload now button, since the offer only
+  appears once the page's offline worker is in charge. On iPhone and iPad it opens a guide with an
+  arrow at Safari's own toolbar, because iOS gives a page no way to add itself and the system share
+  sheet a page can open has no such entry — Share, then Add to Home Screen is the shortest path there.
+  Installed, the app opens without a browser tab, the browser stops treating it as a page it may clear
+  to free space, and a service worker keeps an offline copy, with page loads still network-first so a
+  new build arrives at once. The button leaves the header once installed, and pressing it again says so
+  rather than adding a second copy. The dialog is offered once, right after the app tour on a first
+  visit. Settings → Data shows when the last backup was written ("3 days ago, 27 Nov 2026", or "never")
+  and the app says so once a session when a backup is missing or a fortnight old.
 - **History** — a Save button (or Cmd/Ctrl+S) snapshots the whole resume into the browser:
   up to 40 versions, each with restore, download and delete. A version keeps the display copy of the
   portrait rather than the upload, and History is capped by bytes as well as by count, dropping its oldest

@@ -9,6 +9,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.17.2',
+    name: 'One press where the platform allows it',
+    summary: 'The Install button now raises the browser’s own dialog in one press on Chrome, Edge and Android, tells you when a single reload is all that stands in the way, and on iPhone becomes a guide with an arrow at Safari’s own toolbar — because iOS gives a page no way to add itself.',
+    notes: [
+      'Chrome, Edge and Android: pressing Install in the header raises the browser’s install dialog directly — the same dialog the ⋮ menu leads to, without hunting for the menu. If the browser has not offered it yet, the dialog says exactly that and gives a Reload now button, because the install offer only becomes available once the page’s offline worker is in charge.',
+      'iPhone and iPad: iOS gives a web page no way to add itself to the home screen, and the system share sheet a page can open does not contain that entry — it lives in Safari’s own share panel. So the button opens a guide with an arrow pointing at Safari’s toolbar and the two taps that follow: Share, then Add to Home Screen. That is the shortest path the platform allows, and it is now described in the app rather than left to be discovered.',
+      'The dialog also adapts its wording: on Android it offers its own Install now, on desktop it explains that the browser’s dialog is one press away, and it never tells you to open a menu unless there is no other choice left.',
+      'Once installed, the header button goes, Settings says “Installed on this device”, and pressing it again answers “Already installed on this device — open it from your home screen”, so a second copy is never attempted.'
+    ]
+  },
+  {
     version: '2.17.1',
     name: 'A real install button, and a tour that keeps its Next',
     summary: 'The app can now actually be installed — PNG icons, a manifest the browser reads at once, and a one-click Install in the preview header on every device — the install message never adds a second copy, and the tour no longer loses its Next button on a tall step.',
