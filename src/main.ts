@@ -39,6 +39,10 @@ function installLinks(): void {
  * Registers the service worker that makes the app installable and lets it open with no
  * network. It is skipped in a plain dev server and anywhere it cannot run, and a failure
  * is swallowed: an installed copy is a bonus, never a reason for the page to complain.
+ *
+ * A new build never swaps itself in silently. Once a worker takes over a page that already
+ * had one, the page says so and offers a Reload — so a half-typed field is never replaced
+ * by a new document under the user's hands.
  */
 function registerWorker(): void {
   if (!('serviceWorker' in navigator)) return;
@@ -50,9 +54,30 @@ function registerWorker(): void {
   const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].indexOf(location.hostname) !== -1;
   if (!secure) return;
 
-  navigator.serviceWorker.register(new URL('sw.js', document.baseURI).href).catch(() => {
-    /* No offline copy; the app works exactly as before. */
-  });
+  /* Only an update is news: on the first visit, too, a worker claims the page, and there is
+     nothing to reload then. */
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  const announce = (): void => {
+    if (!hadController) return;
+    window.dispatchEvent(new Event('app-update-ready'));
+  };
+
+  navigator.serviceWorker.addEventListener('controllerchange', announce);
+
+  navigator.serviceWorker
+    .register(new URL('sw.js', document.baseURI).href)
+    .then((registration) => {
+      registration.addEventListener('updatefound', () => {
+        const worker = registration.installing;
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'activated') announce();
+        });
+      });
+    })
+    .catch(() => {
+      /* No offline copy; the app works exactly as before. */
+    });
 }
 
 // Console access for verification: await __gmoResumeTest() prints a full report.

@@ -51,8 +51,10 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
   to free space, and a service worker keeps an offline copy, with page loads still network-first so a
   new build arrives at once. The button leaves the header once installed, and pressing it again says so
   rather than adding a second copy. The dialog is offered once, right after the app tour on a first
-  visit. Settings → Data shows when the last backup was written ("3 days ago, 27 Nov 2026", or "never")
-  and the app says so once a session when a backup is missing or a fortnight old.
+  visit. A new build does not swap itself in: when a worker takes over a page that already had one, a
+  bar above the dock says a new version is ready and offers Reload. Settings → Data shows when the last
+  backup was written ("3 days ago, 27 Nov 2026", or "never") and the app says so once a session when a
+  backup is missing or a fortnight old.
 - **History** — a Save button (or Cmd/Ctrl+S) snapshots the whole resume into the browser:
   up to 40 versions, each with restore, download and delete. A version keeps the display copy of the
   portrait rather than the upload, and History is capped by bytes as well as by count, dropping its oldest
@@ -216,7 +218,8 @@ leave it and getting it back, the region menu's one action for each state of the
 the region button, copying one text across asking first, Escape returning to the button that opened the
 menu, a regulation mark lighting the words that break the rule and not the paragraph around them, a
 link on every Regional fit finding, another market's unfinished text staying quiet, the last-backup
-line moving off "never", and a saved version holding the display photo only. CI runs the type check and
+line moving off "never", a saved version holding the display photo only, and a new version
+waiting to be reloaded until Reload is pressed. CI runs the type check and
 the suite in both engines before it builds and deploys, so a broken editor or a lost export stops the
 deploy.
 
@@ -234,9 +237,11 @@ The suite also takes `window.showSaveFilePicker` away before the app loads, the 
 lack it: Playwright's Chromium has the picker, but a headless browser has no dialog behind it, so
 Download would stop at the picker instead of handing over a file. CI builds on Node 22.
 
-`index.html` at the root forwards to `./dist/`, and the app's page is `src/index.html`. Vite builds
-`src/` into `dist/`; the workflow uploads that build to GitHub Pages and also commits it into the
-repository, so the site works whether Pages is set to *GitHub Actions* or to *Deploy from a branch*.
+`index.html` at the root is the app's entry page, and the app's own page is `src/index.html`. Vite
+builds `src/` into `dist/`, and the `build` job uploads that build to GitHub Pages as the artifact
+Pages serves — `dist/` is not committed, so every push no longer adds a rebuilt bundle to `.git`. That
+is also why the site needs Pages set to *GitHub Actions* as its source: a branch deploy would serve the
+repository files, where the build is not.
 
 Vite is configured with `base: './'`, so the build works from any sub-path, including
 `/gmo-resume-manager/`. The build number comes from `vite.config.ts` (`__BUILD_NUMBER__`,

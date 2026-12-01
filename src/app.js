@@ -3874,6 +3874,30 @@ function paintInstallButton() {
   button.title = installDone() ? 'Installed on this device' : 'Install this app on this device';
 }
 
+/**
+ * A new build has taken over the offline copy. The page says so and waits to be reloaded:
+ * it never swaps the app out from under someone who is halfway through a field.
+ */
+function showUpdateHint() {
+  if (document.getElementById('update-hint')) return;
+
+  const bar = document.createElement('div');
+  bar.id = 'update-hint';
+  bar.className = 'update-hint';
+  bar.setAttribute('role', 'status');
+  bar.innerHTML =
+    '<span>A new version is ready.</span>' +
+    '<button class="btn btn-sm" type="button" data-update-reload>Reload</button>';
+
+  const reload = bar.querySelector('[data-update-reload]');
+  if (reload) reload.addEventListener('click', () => window.location.reload());
+
+  document.body.appendChild(bar);
+  if (reload) reload.focus({ preventScroll: true });
+}
+
+window.addEventListener('app-update-ready', showUpdateHint);
+
 function installPlatform() {
   const ua = navigator.userAgent || '';
   if (/iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document)) return 'ios';

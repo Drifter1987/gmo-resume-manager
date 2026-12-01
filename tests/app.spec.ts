@@ -434,6 +434,22 @@ test('installed once is enough: the button goes, and asking again says so', asyn
   await expect(page.locator('#toast')).toContainText('Already installed');
 });
 
+test('a new build waits to be reloaded instead of taking over', async ({ page }) => {
+  await page.goto('/');
+
+  // What main.ts dispatches once a new worker has taken over this page.
+  await page.evaluate(() => window.dispatchEvent(new Event('app-update-ready')));
+
+  const bar = page.locator('#update-hint');
+  await expect(bar).toBeVisible();
+  await expect(bar).toContainText('A new version is ready');
+  await expect(bar.locator('[data-update-reload]')).toBeVisible();
+
+  // A second announcement does not stack a second bar.
+  await page.evaluate(() => window.dispatchEvent(new Event('app-update-ready')));
+  await expect(page.locator('#update-hint')).toHaveCount(1);
+});
+
 test('every tab renders its panel, and the settings sub-tabs render theirs', async ({ page }) => {
   await page.goto('/');
 

@@ -804,6 +804,25 @@ label.dock-btn { cursor: pointer; user-select: none; }
 
 .setting-note.is-stale { color: var(--gold); }
 
+/* A new build has taken over the offline copy: a bar above the dock, never a silent swap. */
+.update-hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--dock-height, 96px) + 12px);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--green-line);
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+  transform: translateX(-50%);
+}
+
 /* The iPhone guide: the card sits high and an arrow points down at Safari's own toolbar,
    because that is the only place "Add to Home Screen" exists on iOS. */
 .sheet.is-guide { align-items: flex-start; padding-top: 8vh; }

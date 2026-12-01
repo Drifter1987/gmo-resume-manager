@@ -9,6 +9,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.17.3',
+    name: 'A new build waits to be reloaded, and the repository stops growing',
+    summary: 'The site is published from the workflow’s own artifact instead of a rebuilt bundle committed on every push, Vite is pinned so a deploy cannot drift, a new build asks before replacing the page, and the resume preview has a name for a screen reader.',
+    notes: [
+      '`dist/` is no longer committed: the `build` job uploads it as the artifact Pages serves, so a push adds the site to `.git` no longer and the repository stops growing by a 4,700-line bundle every time. The site now needs GitHub Pages set to *GitHub Actions* as its source — a branch deploy would serve the repository, where the build is not. That was the only cost of the change, and the artifact deploy passing is what proves the source is already Actions.',
+      'Vite is pinned to `5.4.10` rather than `^5.4.10`. It was the only floating range in `package.json`, so CI now installs the version this build was checked against instead of whatever minor was published that day.',
+      'A new build no longer swaps itself in silently. When a service worker takes over a page that already had one, a bar above the dock says "A new version is ready" and offers Reload — so a field someone is halfway through is never replaced under their hands. The first visit’s worker claiming the page says nothing, because there is nothing to reload then.',
+      'The resume preview, an `<article>`, now has a name ("The resume, as a reader sees it"), so a screen reader announces the document rather than reading an unnamed region. That was the last accessibility gap listed in the scoring guide.',
+      'The browser suite gained a spec for the new-version bar (and that a second announcement does not stack a second one), so the reload path is proven in both engines.'
+    ]
+  },
+  {
     version: '2.17.2',
     name: 'One press where the platform allows it',
     summary: 'The Install button now raises the browser’s own dialog in one press on Chrome, Edge and Android, tells you when a single reload is all that stands in the way, and on iPhone becomes a guide with an arrow at Safari’s own toolbar — because iOS gives a page no way to add itself.',
