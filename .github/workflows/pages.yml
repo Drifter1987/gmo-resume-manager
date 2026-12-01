@@ -25,8 +25,8 @@ jobs:
       - run: npm install
       - name: Type check
         run: npm run typecheck
-      - name: Install the browser
-        run: npx playwright install --with-deps chromium
+      - name: Install the browsers
+        run: npx playwright install --with-deps chromium webkit
       - name: Drive the app in a browser
         run: npm run test:e2e
       - name: Keep what a failing run saw

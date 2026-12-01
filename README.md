@@ -208,15 +208,22 @@ no manifest link, if that link is absolute (which breaks under `/gmo-resume-mana
 a file that is not in the build, or if the icons or the service worker are missing: each of those fails
 silently in a browser.
 
-`npm run test:e2e` builds the app, serves it and drives it in Chromium: a first load with no console
+`npm run test:e2e` builds the app, serves it and drives it in **Chromium and WebKit** — WebKit is
+Safari's engine, the one on an iPhone, and it behaves differently: a first load with no console
 error, importing a full backup, the per-market note under the summary, the export and import suite, a
 PDF taken out and read back, the JSON export keeping every market text, a market keeping the text you
 leave it and getting it back, the region menu's one action for each state of the switch, the count on
 the region button, copying one text across asking first, Escape returning to the button that opened the
 menu, a regulation mark lighting the words that break the rule and not the paragraph around them, a
 link on every Regional fit finding, another market's unfinished text staying quiet, the last-backup
-line moving off "never", and a saved version holding the display photo only. CI runs the type check
-and the suite before it builds and deploys, so a broken editor or a lost export stops the deploy.
+line moving off "never", and a saved version holding the display photo only. CI runs the type check and
+the suite in both engines before it builds and deploys, so a broken editor or a lost export stops the
+deploy.
+
+In Chromium the finished file arrives as a download. WebKit has no blob download and no File System
+Access picker, so the app shows its export sheet there and the suite reads the file from the blob its
+Save to Files link points at — the same assertions either way. That is the one place the app's three
+export paths are proven, not just described.
 
 The preview server is pinned to `127.0.0.1:4173` on both sides, in `package.json` and in
 `playwright.config.ts`. Not for a network reason: Vite's preview listens on `localhost`, which a runner

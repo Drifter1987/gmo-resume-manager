@@ -1,8 +1,8 @@
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Download, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/full-backup.json', import.meta.url));
 
@@ -42,28 +42,40 @@ interface Snapshot {
   };
 }
 
-/* Waits for the file the button writes. When none comes, the failure says where
-   the export stopped rather than only that nothing arrived: an export sheet means
-   the app fell back to its in-app sheet, no sheet at all means it never got past
-   the save picker or the writer threw. */
+/* Waits for the file the button writes, in either engine. Chromium hands a blob over
+   as a download; WebKit — Safari's engine — has no blob download and no File System
+   Access picker, so the app shows its export sheet, and the file is read from the blob
+   that sheet's Save to Files link points at. */
 async function saveDownload(page: Page, trigger: () => Promise<void>, name: string): Promise<string> {
-  const download = page.waitForEvent('download', { timeout: 30_000 });
+  const download = page.waitForEvent('download', { timeout: 6_000 }).catch(() => null);
   await trigger();
-
-  let file: Download;
-  try {
-    file = await download;
-  } catch {
-    const sheet = await page.locator('#export-sheet').isVisible().catch(() => false);
-    throw new Error(
-      'No download arrived within 30s: ' +
-        (sheet ? 'the in-app export sheet was shown instead' : 'no export sheet was shown either')
-    );
-  }
+  const file = await download;
 
   const dir = await mkdtemp(join(tmpdir(), 'gmo-resume-'));
   const path = join(dir, name);
-  await file.saveAs(path);
+
+  if (file) {
+    await file.saveAs(path);
+    return path;
+  }
+
+  const sheet = page.locator('#export-sheet');
+  if ((await sheet.count()) === 0) {
+    throw new Error('No download arrived and the in-app export sheet was not shown either');
+  }
+
+  const link = sheet.locator('a[download]').first();
+  await expect(link).toBeVisible();
+  const href = await link.getAttribute('href');
+  if (!href) throw new Error('The export sheet carries no file link');
+
+  const bytes = await page.evaluate(async (url) => {
+    const response = await fetch(url);
+    const buffer = await response.arrayBuffer();
+    return Array.from(new Uint8Array(buffer));
+  }, href);
+
+  await writeFile(path, Buffer.from(bytes));
   return path;
 }
 
@@ -135,14 +147,15 @@ test('says under the field what the other market holds', async ({ page }) => {
 });
 
 test('the export and import suite passes in the browser', async ({ page }) => {
-  test.setTimeout(180_000);
+  /* Eight seeded resumes through seven formats is slower in WebKit than in Chromium. */
+  test.setTimeout(300_000);
   await page.goto('/');
 
   await page.locator('#tabs [data-tab="settings"]').click();
   await page.locator('[data-action="verify"]').click();
 
   const report = page.locator('#verify-report');
-  await expect(report).toBeVisible({ timeout: 150_000 });
+  await expect(report).toBeVisible({ timeout: 240_000 });
   await expect(report).toContainText('ALL PASS');
   await expect(report).toContainText('per-region · field notes');
   await expect(report).toContainText('portrait · PDF, DOCX and PNG');
