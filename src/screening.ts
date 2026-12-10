@@ -161,7 +161,7 @@ export const METHOD_SOURCES: MethodSource[] = [
     id: 'il3773',
     name: 'AI in employment decisions',
     publisher: 'Illinois HB 3773, amending the Illinois Human Rights Act',
-    url: 'https://www.ilga.gov/legislation/BillStatus.asp?DocNum=3773&GAID=17&DocTypeID=HB&SessionID=112&GA=103',
+    url: 'https://www.ilga.gov/ftp/legislation/103/BillStatus/HTML/10300HB3773.html',
     evidence: 'Regulation',
     claim:
       'Since 1 January 2026 an Illinois employer may not use AI that has the effect of discriminating on a protected class, or use ZIP codes as a proxy for one, in recruitment and hiring, and must notify candidates when AI is used.',
@@ -170,8 +170,8 @@ export const METHOD_SOURCES: MethodSource[] = [
   {
     id: 'co189',
     name: 'Automated decision-making technology',
-    publisher: 'Colorado SB 26-189',
-    url: 'https://leg.colorado.gov/bills/sb26-189',
+    publisher: 'Colorado SB 26-189, summarised by DLA Piper',
+    url: 'https://www.dlapiper.com/en/insights/publications/2026/05/colorado-pulls-back-on-ai-regulation',
     evidence: 'Regulation',
     claim:
       'Signed on 14 May 2026 and in force from 1 January 2027, it replaces the 2024 Colorado AI Act: automated tools that materially influence consequential decisions, employment among them, need notice, disclosure and human review or reconsideration.',
