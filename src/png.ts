@@ -58,7 +58,7 @@ export async function buildPngPages(state: ResumeState): Promise<Blob[]> {
     if (!blob) return;
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const tagged = embedPngText(bytes, DATA_MARKER, payload);
-    pages.push(new Blob([tagged], { type: 'image/png' }));
+    pages.push(new Blob([tagged as unknown as BlobPart], { type: 'image/png' }));
   };
 
   const ensure = async (height: number) => {

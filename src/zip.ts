@@ -88,7 +88,9 @@ export function createZip(files: ZipEntry[]): Blob {
   ev.setUint32(16, offset, true);
   ev.setUint16(20, 0, true);
 
-  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+  /* Cast because TypeScript 5.7+ types a Uint8Array over ArrayBufferLike, which BlobPart
+     rejects; these arrays always own a plain ArrayBuffer. */
+  return new Blob([...parts, ...central, end] as unknown as BlobPart[], { type: 'application/zip' });
 }
 
 
@@ -96,7 +98,7 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
   const Decompression = (globalThis as unknown as { DecompressionStream?: new (format: string) => TransformStream })
     .DecompressionStream;
   if (!Decompression) throw new Error('This browser cannot open compressed ZIP/DOCX files.');
-  const stream = new Blob([data]).stream().pipeThrough(new Decompression('deflate-raw'));
+  const stream = new Blob([data as unknown as BlobPart]).stream().pipeThrough(new Decompression('deflate-raw'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 

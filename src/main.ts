@@ -1,5 +1,4 @@
 import './app';
-import { startBackground } from './background';
 import { formatReport, runRoundTrip } from './selftest';
 import { APP_VERSION, BUILD_NUMBER } from './version';
 
@@ -89,5 +88,11 @@ function registerWorker(): void {
 
 paintBuildBadge();
 installLinks();
-startBackground();
+/* The WebGL backdrop (three.js) is most of the bundle and nothing on screen waits for it,
+   so it loads after the app is up instead of before. */
+void import('./background')
+  .then(({ startBackground }) => startBackground())
+  .catch(() => {
+    /* the page works without the backdrop */
+  });
 registerWorker();
