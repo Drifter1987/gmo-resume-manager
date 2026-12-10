@@ -9,6 +9,19 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.19.0',
+    name: 'Profiles: one resume per career direction',
+    summary: 'Keep separate resumes, such as an automotive CV and a building-services CV, each with its own six regions, settings and photo, switch between them from the preview header, and back up each one, or all of them, in a file that restores byte for byte.',
+    notes: [
+      'Settings → Profiles lists every profile: open, rename, back up or delete it, or start a new one as a copy of the open profile or empty. The header shows a profile list once there is more than one.',
+      'Switching saves the profile you leave. Your existing resume becomes the first profile, "My resume", with nothing to migrate by hand.',
+      'Full backup per profile: the file carries the profile name and restores into the profile that is open when you import it. "Back up all profiles" writes one file that restores every profile at once, with the open one as it was.',
+      'Two tabs stay safe across profiles: a tab follows another tab’s switch, and edits made in a tab that fell behind are kept in their own profile, never written into the other one.',
+      'History entries name the profile they came from.',
+      'New browser tests prove each profile’s backup and the all-profiles backup import back byte for byte, and that a second tab never writes one profile into another.'
+    ]
+  },
+  {
     version: '2.18.0',
     name: 'Scores read the real PDF, and the standards are re-checked',
     summary: 'Two open tabs no longer overwrite each other, the length check counts the pages of the PDF you export, German and ISO dates are read correctly, only real results count as quantified, and every cited rule was re-checked against its primary source — with US, German, UAE and UK law added.',
