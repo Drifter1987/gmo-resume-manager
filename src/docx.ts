@@ -1,5 +1,5 @@
 import { DATA_MARKER, encodeSnapshot } from './data';
-import { visiblePhoto } from './fields';
+import { logisticsLine, visiblePhoto } from './fields';
 import { docxHex, paletteFor } from './palette';
 import type { Palette } from './palette';
 import type { ResumeState } from './types';
@@ -152,6 +152,11 @@ export function buildDocx(state: ResumeState): Blob {
 
   const contact = [p.email, p.phone, p.location, p.website, p.linkedin].filter(Boolean).join('  |  ');
   if (contact) blocks.push(textParagraph(contact, { size: 9, color: MUTED, after: 120 }));
+
+  /* Nationality, work authorisation and availability, in the markets that show them,
+     as in the preview and the other exports. */
+  const logistics = logisticsLine(state);
+  if (logistics) blocks.push(textParagraph(logistics, { size: 9, color: MUTED, after: 120 }));
 
   if (s.showSummary && p.summary.trim()) {
     blocks.push(textParagraph(p.summary.trim(), { size: 10, after: 160 }));
