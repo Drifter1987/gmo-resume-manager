@@ -352,6 +352,19 @@ let saveTimer = null;
 let hintTimer = null;
 let toastTimer = null;
 let uiTimer = null;
+/* What this tab last read from or wrote to storage, and the resume as it stood then.
+   Two open tabs share one record: a tab only writes when its own resume changed, and it
+   notices when another tab wrote in between. */
+let lastStoredRaw = null;
+let lastSyncedJson = null;
+
+function safeRead(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch (error) {
+    return null;
+  }
+}
 
 function loadState() {
   try {
@@ -625,11 +638,68 @@ function save() {
 function flushSave() {
   clearTimeout(saveTimer);
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const json = JSON.stringify(state);
+    /* Nothing changed in this tab: writing now would put an older copy over what another
+       tab saved since (this used to happen whenever a tab was hidden or closed). */
+    if (json === lastSyncedJson) {
+      setStatus('Saved on this device');
+      return;
+    }
+
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    const otherTabWrote = stored !== null && stored !== lastStoredRaw;
+    if (otherTabWrote) keepOtherTabVersion(stored);
+
+    window.localStorage.setItem(STORAGE_KEY, json);
+    lastStoredRaw = json;
+    lastSyncedJson = json;
     setStatus('Saved on this device');
+    if (otherTabWrote) toast('Another tab changed this resume too — its version is in History', true);
   } catch (error) {
     setStatus('Could not save — storage is unavailable');
   }
+}
+
+/** Both tabs edited at once: this tab's text wins, the other tab's goes to History. */
+function keepOtherTabVersion(raw) {
+  try {
+    const other = normalize(JSON.parse(raw));
+    if (other.profile) other.profile.photoFull = '';
+    history = loadHistory();
+    history.unshift({ id: uid(), savedAt: new Date().toISOString(), state: other });
+    trimHistory();
+    persistHistory();
+  } catch (error) {
+    /* an unreadable record is not worth keeping */
+  }
+}
+
+/** Another tab saved: show its resume here, unless this tab has edits of its own pending. */
+function onStorageChange(event) {
+  if (event.storageArea && event.storageArea !== window.localStorage) return;
+
+  if (event.key === HISTORY_KEY) {
+    history = loadHistory();
+    return;
+  }
+  if (event.key !== STORAGE_KEY || event.newValue === null) return;
+  if (event.newValue === lastStoredRaw) return;
+
+  // Unsaved edits here: the next save keeps them and files the other version in History.
+  if (JSON.stringify(state) !== lastSyncedJson) return;
+
+  try {
+    state = normalize(JSON.parse(event.newValue));
+  } catch (error) {
+    return;
+  }
+  lastStoredRaw = event.newValue;
+  lastSyncedJson = JSON.stringify(state);
+  applyAppearance();
+  renderTabs();
+  renderEditor();
+  renderPreview();
+  setStatus('Updated from another tab');
 }
 
 function loadUi() {
@@ -4400,6 +4470,8 @@ function bindEvents() {
     }
   });
 
+  window.addEventListener('storage', onStorageChange);
+
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       flushSave();
@@ -4423,6 +4495,8 @@ function bindEvents() {
 
 function init() {
   state = loadState();
+  lastStoredRaw = safeRead(STORAGE_KEY);
+  lastSyncedJson = JSON.stringify(state);
   history = loadHistory();
   loadUi();
 
