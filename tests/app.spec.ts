@@ -503,3 +503,37 @@ test('a saved version keeps the display photo, not the archive copy', async ({ p
   // The version still carries the picture the paper uses, so a restore has a portrait.
   expect(sizes.display).toBeGreaterThan(0);
 });
+
+test('a hidden second tab does not overwrite what another tab saved', async ({ page, context }) => {
+  const other = await context.newPage();
+  await other.addInitScript(() => {
+    window.localStorage.setItem(
+      'gmoResumeManager.ui.v1',
+      JSON.stringify({ section: 'profile', scrolls: {}, tourSeen: true })
+    );
+  });
+  const name = (p: Page) => p.locator('[data-path="profile.name"]');
+  const stored = (p: Page) =>
+    p.evaluate(() => {
+      const saved = JSON.parse(window.localStorage.getItem('gmoResumeManager.v2') || '{}');
+      return saved.profile ? saved.profile.name : '';
+    });
+
+  await page.goto('/');
+  await name(page).fill('Name from tab A');
+  await expect.poll(() => stored(page)).toBe('Name from tab A');
+
+  await other.goto('/');
+  await name(other).fill('Name from tab B');
+  await expect.poll(() => stored(other)).toBe('Name from tab B');
+
+  // Tab A follows the save live instead of holding on to its older copy.
+  await expect(name(page)).toHaveValue('Name from tab B');
+
+  // Switching away from tab A used to write its stale copy back over tab B's.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(await stored(other)).toBe('Name from tab B');
+});
