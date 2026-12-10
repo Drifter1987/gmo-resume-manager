@@ -97,6 +97,10 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
   the US, German, UAE and UK legal rules above were added. The guide also states what the research does not support: the "75% of
   resumes are rejected by an ATS" claim traces to a vendor that shut down in 2013 and is used nowhere in
   the app.
+- **Profiles** — separate resumes for different career directions (an automotive CV and a building-services
+  CV, say), each with its own six regions, settings and photo. Switch from the preview header; manage, back
+  up or restore them in Settings → Profiles. Each profile's full backup, and the one file for all profiles,
+  import back byte for byte.
 - **Region scoring guide** — "How each region is scored", opened from Screening and from Settings, is one
   window with a collapsible section per market: the live score for this resume, an introduction to what
   that market reads for, then each scoring criterion as a subtitle with what it expects, how the app

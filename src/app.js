@@ -34,6 +34,11 @@ const STORAGE_KEY = 'gmoResumeManager.v2';
 const LEGACY_STORAGE_KEY = 'resumeStudio.v1';
 const UI_KEY = 'gmoResumeManager.ui.v1';
 const HISTORY_KEY = 'gmoResumeManager.history.v1';
+/* Profiles: separate resumes (an automotive CV and a building-services CV, say), each with
+   its own six regions, settings and photo. The open profile lives under STORAGE_KEY, so
+   everything else in the app is unchanged; the others wait in a slot of their own. */
+const PROFILES_KEY = 'gmoResumeManager.profiles.v1';
+const PROFILE_SLOT_PREFIX = 'gmoResumeManager.profile.';
 const HISTORY_LIMIT = 40;
 /* How much of the origin's ~5M-character quota History may take, leaving room for the
    live resume and the UI record. Older versions are dropped before saving fails. */
@@ -357,6 +362,237 @@ let uiTimer = null;
    notices when another tab wrote in between. */
 let lastStoredRaw = null;
 let lastSyncedJson = null;
+/** The profile this tab is showing; compared with the stored one before every save. */
+let activeProfileId = 'main';
+
+/* --- profiles --------------------------------------------------------------------- */
+
+function profileSlotKey(id) {
+  return PROFILE_SLOT_PREFIX + id + '.v2';
+}
+
+/** The list of profiles and which one is open. A first run has one, holding what is there. */
+function readProfiles() {
+  try {
+    const raw = window.localStorage.getItem(PROFILES_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && Array.isArray(parsed.list)) {
+      const list = parsed.list
+        .filter((item) => item && typeof item.id === 'string' && item.id)
+        .map((item) => ({ id: item.id, name: String(item.name || 'Profile').slice(0, 40) }));
+      if (list.length && list.some((item) => item.id === parsed.active)) return { active: parsed.active, list };
+    }
+  } catch (error) {
+    /* fall through to the default */
+  }
+  return { active: 'main', list: [{ id: 'main', name: 'My resume' }] };
+}
+
+function writeProfiles(meta) {
+  window.localStorage.setItem(PROFILES_KEY, JSON.stringify(meta));
+}
+
+function ensureProfiles() {
+  try {
+    if (!window.localStorage.getItem(PROFILES_KEY)) writeProfiles(readProfiles());
+  } catch (error) {
+    /* storage unavailable: the app still works with one profile */
+  }
+  activeProfileId = readProfiles().active;
+}
+
+function profileName(id) {
+  const item = readProfiles().list.find((entry) => entry.id === id);
+  return item ? item.name : 'Profile';
+}
+
+/** A profile's resume as text: the open one is what is on screen, the rest wait in slots. */
+function profileRaw(id) {
+  if (id === activeProfileId) return JSON.stringify(state);
+  return safeRead(profileSlotKey(id));
+}
+
+/** Loads whatever profile storage says is open, and redraws everything. */
+function adoptStoredState() {
+  activeProfileId = readProfiles().active;
+  state = loadState();
+  lastStoredRaw = safeRead(STORAGE_KEY);
+  lastSyncedJson = JSON.stringify(state);
+  applyAppearance();
+  renderTabs();
+  renderEditor();
+  renderPreview();
+  renderProfilePicker();
+  setStatus('Saved on this device');
+}
+
+function switchProfile(id) {
+  if (id === activeProfileId || !readProfiles().list.some((item) => item.id === id)) {
+    renderProfilePicker();
+    return;
+  }
+  flushSave();
+  const meta = readProfiles();
+  if (meta.active === id) {
+    adoptStoredState();
+    return;
+  }
+  try {
+    const current = safeRead(STORAGE_KEY);
+    if (current !== null) window.localStorage.setItem(profileSlotKey(meta.active), current);
+    const target = safeRead(profileSlotKey(id));
+    window.localStorage.setItem(STORAGE_KEY, target !== null ? target : JSON.stringify(emptyState()));
+    writeProfiles({ active: id, list: meta.list });
+    window.localStorage.removeItem(profileSlotKey(id));
+  } catch (error) {
+    toast('Could not open that profile: storage is full or unavailable', true);
+    renderProfilePicker();
+    return;
+  }
+  adoptStoredState();
+  toast('Opened ' + profileName(id));
+}
+
+function createProfile(copyCurrent) {
+  const suggestion = copyCurrent ? profileName(activeProfileId) + ' copy' : 'New profile';
+  const typed = window.prompt(
+    copyCurrent ? 'Name the new profile. It starts as a copy of this one.' : 'Name the new, empty profile.',
+    suggestion
+  );
+  if (typed === null) return;
+  const name = typed.trim().slice(0, 40) || suggestion;
+  flushSave();
+  const meta = readProfiles();
+  const id = 'p' + uid();
+  try {
+    window.localStorage.setItem(profileSlotKey(id), JSON.stringify(copyCurrent ? state : emptyState()));
+    meta.list.push({ id, name });
+    writeProfiles(meta);
+  } catch (error) {
+    toast('Could not create the profile: storage is full or unavailable', true);
+    return;
+  }
+  switchProfile(id);
+}
+
+function renameProfile(id) {
+  const meta = readProfiles();
+  const item = meta.list.find((entry) => entry.id === id);
+  if (!item) return;
+  const typed = window.prompt('Rename the profile', item.name);
+  if (typed === null || !typed.trim()) return;
+  item.name = typed.trim().slice(0, 40);
+  writeProfiles(meta);
+  renderProfilePicker();
+  if (ui.section === 'settings') renderEditor();
+}
+
+function deleteProfile(id) {
+  const meta = readProfiles();
+  const item = meta.list.find((entry) => entry.id === id);
+  if (!item || id === meta.active || meta.list.length < 2) return;
+  if (!window.confirm('Delete the profile “' + item.name + '”? Back it up first if you may need it again. This cannot be undone.')) return;
+  writeProfiles({ active: meta.active, list: meta.list.filter((entry) => entry.id !== id) });
+  window.localStorage.removeItem(profileSlotKey(id));
+  renderProfilePicker();
+  if (ui.section === 'settings') renderEditor();
+  toast('Deleted ' + item.name);
+}
+
+/** The header list: shown once there is more than one profile to choose from. */
+function renderProfilePicker() {
+  const select = document.getElementById('profile-select');
+  const wrap = document.getElementById('profile-picker');
+  if (!select || !wrap) return;
+  const meta = readProfiles();
+  wrap.hidden = meta.list.length < 2;
+  select.innerHTML = meta.list
+    .map((item) => `<option value="${esc(item.id)}"${item.id === activeProfileId ? ' selected' : ''}>${esc(item.name)}</option>`)
+    .join('');
+}
+
+function profilesHtml() {
+  const meta = readProfiles();
+  const rows = meta.list
+    .map((item) => {
+      const open = item.id === activeProfileId;
+      const raw = profileRaw(item.id);
+      let who = '';
+      try {
+        const data = raw ? JSON.parse(raw) : null;
+        who = data && data.profile ? data.profile.headline || data.profile.name || '' : '';
+      } catch (error) {
+        who = '';
+      }
+      return `<div class="profile-row${open ? ' is-open' : ''}" data-profile-id="${esc(item.id)}">
+        <div class="profile-row-text">
+          <span class="profile-row-name">${esc(item.name)}${open ? ' <span class="profile-open-pill">Open</span>' : ''}</span>
+          <span class="profile-row-meta">${esc(who || 'Empty')}</span>
+        </div>
+        <div class="profile-row-actions">
+          ${open ? '' : `<button class="btn btn-sm" type="button" data-action="profile-open" data-id="${esc(item.id)}">Open</button>`}
+          <button class="btn btn-sm" type="button" data-action="profile-rename" data-id="${esc(item.id)}">Rename</button>
+          <button class="btn btn-sm" type="button" data-action="profile-backup" data-id="${esc(item.id)}">Full backup</button>
+          ${open || meta.list.length < 2 ? '' : `<button class="btn btn-sm btn-danger" type="button" data-action="profile-delete" data-id="${esc(item.id)}">Delete</button>`}
+        </div>
+      </div>`;
+    })
+    .join('');
+  return `<section class="setting-block" id="profiles-block">
+      <h3 class="setting-title">Profiles</h3>
+      <p class="setting-note">One resume per career direction. Each profile keeps its own text, six regions,
+      settings and photo; switching saves the one you leave. History and the backup reminder are shared.</p>
+      <div class="profile-list">${rows}</div>
+      <div class="verify-row">
+        <button class="btn" type="button" data-action="profile-new-copy">New profile from this one</button>
+        <button class="btn" type="button" data-action="profile-new-empty">New empty profile</button>
+        <button class="btn" type="button" data-action="profile-backup-all">Back up all profiles</button>
+      </div>
+      <p class="setting-note">A profile's full backup restores into the profile that is open when you import
+      it. "Back up all profiles" writes one file that restores every profile at once.</p>
+    </section>`;
+}
+
+/** Restores a file written by "Back up all profiles": every profile, as it was. */
+function restoreAllProfiles(record) {
+  const items = (Array.isArray(record.profiles) ? record.profiles : []).filter(
+    (item) => item && typeof item.id === 'string' && item.id && item.data && item.data.profile
+  );
+  if (!items.length) {
+    toast('That file holds no profiles', true);
+    return false;
+  }
+  const names = items.map((item) => String(item.name || 'Profile')).join(', ');
+  if (
+    !window.confirm(
+      'Replace the profiles on this device with the ' + items.length + ' in this file (' + names + ')? The open resume is kept in History first.'
+    )
+  ) {
+    return false;
+  }
+  snapshotQuietly();
+  const old = readProfiles();
+  const open = items.find((item) => item.active) || items[0];
+  try {
+    old.list.forEach((item) => window.localStorage.removeItem(profileSlotKey(item.id)));
+    items.forEach((item) => {
+      const text = JSON.stringify(normalize(item.data));
+      if (item.id === open.id) window.localStorage.setItem(STORAGE_KEY, text);
+      else window.localStorage.setItem(profileSlotKey(item.id), text);
+    });
+    writeProfiles({
+      active: open.id,
+      list: items.map((item) => ({ id: item.id, name: String(item.name || 'Profile').slice(0, 40) }))
+    });
+  } catch (error) {
+    toast('Could not restore the profiles: storage is full or unavailable', true);
+    return false;
+  }
+  adoptStoredState();
+  goTo('profile');
+  toast('Restored ' + items.length + ' profiles; ' + profileName(open.id) + ' is open');
+  return true;
+}
 
 function safeRead(key) {
   try {
@@ -646,6 +882,21 @@ function flushSave() {
       return;
     }
 
+    /* Another tab opened a different profile since this one last saved: these edits belong
+       to this tab's profile, so they go to its slot, and the tab follows the other one. */
+    const meta = readProfiles();
+    if (meta.active !== activeProfileId) {
+      const mine = activeProfileId;
+      if (!meta.list.some((item) => item.id === mine)) {
+        meta.list.push({ id: mine, name: 'Recovered profile' });
+        writeProfiles(meta);
+      }
+      window.localStorage.setItem(profileSlotKey(mine), json);
+      adoptStoredState();
+      toast('Another tab opened ' + profileName(meta.active) + '; your edits were kept in ' + profileName(mine), true);
+      return;
+    }
+
     const stored = window.localStorage.getItem(STORAGE_KEY);
     const otherTabWrote = stored !== null && stored !== lastStoredRaw;
     if (otherTabWrote) keepOtherTabVersion(stored);
@@ -682,6 +933,14 @@ function onStorageChange(event) {
     history = loadHistory();
     return;
   }
+  if (event.key === PROFILES_KEY) {
+    const meta = readProfiles();
+    // Another tab switched profiles: follow it unless this tab has edits of its own pending.
+    if (meta.active !== activeProfileId && JSON.stringify(state) === lastSyncedJson) adoptStoredState();
+    else renderProfilePicker();
+    if (ui.section === 'settings') renderEditor();
+    return;
+  }
   if (event.key !== STORAGE_KEY || event.newValue === null) return;
   if (event.newValue === lastStoredRaw) return;
 
@@ -695,6 +954,8 @@ function onStorageChange(event) {
   }
   lastStoredRaw = event.newValue;
   lastSyncedJson = JSON.stringify(state);
+  activeProfileId = readProfiles().active;
+  renderProfilePicker();
   applyAppearance();
   renderTabs();
   renderEditor();
@@ -824,6 +1085,7 @@ function saveSnapshot() {
   const entry = {
     id: uid(),
     savedAt: new Date().toISOString(),
+    profileName: profileName(activeProfileId),
     state: historyEntryState()
   };
 
@@ -842,6 +1104,7 @@ function snapshotQuietly() {
   history.unshift({
     id: uid(),
     savedAt: new Date().toISOString(),
+    profileName: profileName(activeProfileId),
     state: historyEntryState()
   });
   trimHistory();
@@ -1264,6 +1527,7 @@ function historyRow(entry) {
   return `<article class="history-item">
     <div class="history-head">
       <span class="history-when">${esc(formatWhen(entry.savedAt))}</span>
+      ${entry.profileName ? `<span class="history-profile">${esc(entry.profileName)}</span>` : ''}
     </div>
     <p class="history-name">${esc(profile.name || 'Untitled résumé')}</p>
     ${meta ? `<p class="history-meta">${meta}</p>` : ''}
@@ -1616,6 +1880,8 @@ function settingsEditor() {
         How each region is scored
       </button>
     </section>
+
+    ${profilesHtml()}
 
     <section class="setting-block">
       <h3 class="setting-title">Data</h3>
@@ -3308,8 +3574,9 @@ async function exportDownload() {
  * Unlike the ordinary JSON export, it says so in the file itself, so a reader can tell a
  * complete archive from a list export.
  */
-function fullBackupJson() {
-  const photo = state.profile.photoFull || state.profile.photo || '';
+function fullBackupJson(source, profile) {
+  const subject = source || state;
+  const photo = subject.profile.photoFull || subject.profile.photo || '';
   return JSON.stringify(
     {
       app: 'gmo-resume-manager',
@@ -3319,21 +3586,33 @@ function fullBackupJson() {
       exportedAt: new Date().toISOString(),
       photo: {
         included: Boolean(photo),
-        quality: state.profile.photoFull ? (state.profile.photoFull === state.profile.photo ? 'display' : 'original') : 'none',
+        quality: subject.profile.photoFull ? (subject.profile.photoFull === subject.profile.photo ? 'display' : 'original') : 'none',
         approxKb: photo ? Math.round((photo.length * 3) / 4 / 1024) : 0
       },
-      data: JSON.parse(JSON.stringify(state))
+      profile: profile || { id: activeProfileId, name: profileName(activeProfileId) },
+      data: JSON.parse(JSON.stringify(subject))
     },
     null,
     2
   );
 }
 
-async function exportFullBackup() {
+async function exportFullBackup(profileId) {
   try {
+    const id = profileId || activeProfileId;
+    const raw = profileRaw(id);
+    if (!raw) {
+      toast('That profile holds no resume yet', true);
+      return;
+    }
+    const subject = id === activeProfileId ? state : normalize(JSON.parse(raw));
+    const several = readProfiles().list.length > 1;
     const stamp = exportBaseName().split('_').slice(1).join('_');
-    const name = slugify(state.profile.name || 'resume') + '-full-backup_' + stamp + '.json';
-    const file = new File([fullBackupJson()], name, { type: 'application/json' });
+    const name =
+      slugify(subject.profile.name || 'resume') +
+      (several ? '-' + slugify(profileName(id)) : '') +
+      '-full-backup_' + stamp + '.json';
+    const file = new File([fullBackupJson(subject, { id, name: profileName(id) })], name, { type: 'application/json' });
     toast('Building the full backup…');
     await deliverFile(file, 'json');
     recordBackup();
@@ -3362,6 +3641,20 @@ function importFile(file) {
 
   reader.onload = async () => {
     try {
+      /* A backup of all profiles restores every profile rather than the open one. */
+      if (/\.json$/i.test(file.name || '')) {
+        let record = null;
+        try {
+          record = JSON.parse(new TextDecoder().decode(new Uint8Array(reader.result)));
+        } catch (error) {
+          record = null;
+        }
+        if (record && record.kind === 'all-profiles') {
+          restoreAllProfiles(record);
+          resetInput();
+          return;
+        }
+      }
       const result = await parseImportBytes(file.name || '', new Uint8Array(reader.result));
       state = normalize(result.state);
       applyAppearance();
@@ -3369,7 +3662,7 @@ function importFile(file) {
       renderPreview();
       save();
       flushSave();
-      toast('Imported ' + result.format + ' — preview restored');
+      toast('Imported ' + result.format + ' into ' + profileName(activeProfileId) + ' — preview restored');
     } catch (error) {
       toast(error && error.message ? error.message : 'Could not import that file', true);
     }
@@ -3406,6 +3699,10 @@ function applyPastedJson() {
   }
 
   const record = parsed && typeof parsed === 'object' ? parsed : {};
+  if (record.kind === 'all-profiles') {
+    if (restoreAllProfiles(record) && area) area.value = '';
+    return;
+  }
   const data = record.data && typeof record.data === 'object' ? record.data : record;
   if (!data || !data.profile || typeof data.profile !== 'object') {
     toast('That JSON carries no resume data', true);
@@ -3419,7 +3716,7 @@ function applyPastedJson() {
   renderPreview();
   save();
   flushSave();
-  toast('Resume loaded — the previous version is in History');
+  toast('Resume loaded into ' + profileName(activeProfileId) + ' — the previous version is in History');
 }
 
 function loadExample() {
@@ -3644,6 +3941,31 @@ function handleAction(action, button) {
     return;
   }
 
+  if (action === 'profile-open') {
+    switchProfile(button.dataset.id);
+    return;
+  }
+  if (action === 'profile-rename') {
+    renameProfile(button.dataset.id);
+    return;
+  }
+  if (action === 'profile-delete') {
+    deleteProfile(button.dataset.id);
+    return;
+  }
+  if (action === 'profile-backup') {
+    exportFullBackup(button.dataset.id);
+    return;
+  }
+  if (action === 'profile-new-copy' || action === 'profile-new-empty') {
+    createProfile(action === 'profile-new-copy');
+    return;
+  }
+  if (action === 'profile-backup-all') {
+    exportAllProfiles();
+    return;
+  }
+
   if (action === 'delete-snapshot') {
     deleteSnapshot(button.dataset.id);
     return;
@@ -3712,7 +4034,7 @@ function handleAction(action, button) {
   }
 
   if (action === 'reset') {
-    if (!window.confirm('Delete everything and start from an empty resume?')) return;
+    if (!window.confirm('Delete everything in the profile “' + profileName(activeProfileId) + '” and start from an empty resume?')) return;
     state = emptyState();
     applyAppearance();
     goTo('profile');
@@ -3923,6 +4245,31 @@ function backupIsStale() {
 }
 
 /** Notes that a backup file was written, so Settings and the reminder can say when. */
+/** One file holding every profile, each as its full backup would hold it. */
+async function exportAllProfiles() {
+  try {
+    flushSave();
+    const meta = readProfiles();
+    const profiles = meta.list.map((item) => {
+      const raw = profileRaw(item.id);
+      return { id: item.id, name: item.name, active: item.id === meta.active, data: raw ? JSON.parse(raw) : emptyState() };
+    });
+    const stamp = exportBaseName().split('_').slice(1).join('_');
+    const name = slugify(state.profile.name || 'resume') + '-all-profiles_' + stamp + '.json';
+    const text = JSON.stringify(
+      { app: 'gmo-resume-manager', kind: 'all-profiles', schema: 2, version: APP_VERSION, exportedAt: new Date().toISOString(), profiles },
+      null,
+      2
+    );
+    toast('Building the backup of all profiles…');
+    await deliverFile(new File([text], name, { type: 'application/json' }), 'json');
+    recordBackup();
+  } catch (error) {
+    console.error(error);
+    toast('Could not build the backup of all profiles', true);
+  }
+}
+
 function recordBackup() {
   ui.lastBackupAt = new Date().toISOString();
   saveUi();
@@ -4499,6 +4846,9 @@ function bindEvents() {
 
   window.addEventListener('storage', onStorageChange);
 
+  const profileSelect = document.getElementById('profile-select');
+  if (profileSelect) profileSelect.addEventListener('change', () => switchProfile(profileSelect.value));
+
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       flushSave();
@@ -4521,6 +4871,7 @@ function bindEvents() {
 /* -------------------------------------------------------------------- */
 
 function init() {
+  ensureProfiles();
   state = loadState();
   lastStoredRaw = safeRead(STORAGE_KEY);
   lastSyncedJson = JSON.stringify(state);
@@ -4534,6 +4885,7 @@ function init() {
 
   applyAppearance();
   bindEvents();
+  renderProfilePicker();
   renderTabs();
   renderEditor();
   renderPreview();
