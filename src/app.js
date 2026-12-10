@@ -5,7 +5,7 @@
 
 import { changelogEditor, releasesEditor } from './releases';
 import { buildDocx } from './docx';
-import { buildPdf } from './pdf';
+import { buildPdf, pdfPageCount } from './pdf';
 import { toJson, toMarkdown, toPlainText } from './format';
 import { parseImportBytes } from './parse';
 import { APP_VERSION, BUILD_NUMBER } from './version';
@@ -2016,6 +2016,33 @@ function focusField(path) {
 
 let screenTimer = null;
 
+/* The length check counts the pages of the PDF the app really exports. Laying it out
+   takes a few milliseconds, so the last few results are kept per resume text. */
+const pageCountCache = new Map();
+
+function screenReport(subject) {
+  return evaluateResume(subject, { pdfPages: measuredPages(subject) });
+}
+
+function measuredPages(subject) {
+  let key;
+  try {
+    key = JSON.stringify(subject);
+  } catch (error) {
+    return undefined;
+  }
+  if (pageCountCache.has(key)) return pageCountCache.get(key);
+  let pages;
+  try {
+    pages = pdfPageCount(subject);
+  } catch (error) {
+    pages = undefined; // the screening falls back to its word estimate
+  }
+  if (pageCountCache.size >= 12) pageCountCache.delete(pageCountCache.keys().next().value);
+  pageCountCache.set(key, pages);
+  return pages;
+}
+
 function screeningHub() {
   return `
     <div class="panel-head">
@@ -2072,7 +2099,7 @@ function screeningHub() {
 }
 
 function screenResultsHtml() {
-  const report = evaluateResume(state);
+  const report = screenReport(state);
   const prompt = buildLlmPrompt(state, report);
   const conversion = buildConversionPrompt(state);
   const llm = report.checks.find((check) => check.id === 'llm') || null;
@@ -2342,7 +2369,7 @@ function guidedSteps() {
       body: 'Screening scores the resume for the selected market from eleven checks. Fix anything under 100, then export.',
       done: () => {
         try {
-          return evaluateResume(state).score >= 100;
+          return screenReport(state).score >= 100;
         } catch (error) {
           return false;
         }
@@ -2730,7 +2757,7 @@ function regionScores(id) {
     const owns = !state.settings.syncRegions && id !== currentRegion() ? state.regions && state.regions[id] : null;
     if (owns) subject = { ...subject, ...owns };
 
-    const report = evaluateResume(subject);
+    const report = screenReport(subject);
     const check = report.checks.find((item) => item.id === 'region');
     const scored = report.checks.filter((item) => item.id !== 'llm' && item.status !== 'info');
     return {
@@ -3657,7 +3684,7 @@ function handleAction(action, button) {
   }
 
   if (action === 'copy-llm') {
-    copyRaw(buildLlmPrompt(state, evaluateResume(state)), 'Prompt copied — paste it into any chat model');
+    copyRaw(buildLlmPrompt(state, screenReport(state)), 'Prompt copied — paste it into any chat model');
     return;
   }
 
