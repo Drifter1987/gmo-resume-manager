@@ -292,14 +292,21 @@ test('marks the words that break a rule, not the paragraph around them', async (
 });
 
 test('every Regional fit finding carries its own link, and another market is never a warning', async ({ page }) => {
-  await importFixture(page);
+  /* The fixture's separate GCC text, with its availability removed: a field GCC requires. */
+  const fixture = JSON.parse(await readFile(FIXTURE, 'utf8'));
+  fixture.data.regions.gcc.profile.availability = '';
+  const file = join(await mkdtemp(join(tmpdir(), 'gmo-')), 'gcc-without-availability.json');
+  await writeFile(file, JSON.stringify(fixture));
+  await page.goto('/');
+  await page.setInputFiles('#file-input', file);
+  await expect(page.locator('#resume .r-name')).toHaveText('Ada Fixture');
   const card = await openRegionalCard(page);
 
   // A warning that names a field offers the button that opens it.
   await expect(card.locator('[data-action^="focus:"]').first()).toBeVisible();
 
-  /* The fixture keeps a separate GCC text without a photo. That is GCC's shortfall, not a
-     fault in the US CV on screen, so it is stated quietly and not as a warning. */
+  /* That is GCC's shortfall, not a fault in the US CV on screen, so it is stated quietly
+     and not as a warning. */
   const gcc = card.locator('.screen-findings li').filter({ hasText: 'GCC text' }).first();
   await expect(gcc).toHaveClass(/is-info/);
   await expect(gcc.locator('[data-action="open-region-gcc"]')).toBeVisible();

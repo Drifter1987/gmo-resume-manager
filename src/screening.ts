@@ -28,7 +28,8 @@ export interface CheckResult {
 
 /**
  * The published sources this app's rules come from, rewritten as rules it applies.
- * Researched November 2026: ATS vendor and industry statistics, the Ladders
+ * Researched November 2026 and re-checked against primary sources in December 2026:
+ * ATS vendor and industry statistics, the Ladders
  * eye-tracking study, the Sackett meta-analysis, US OPM and Google re:Work on
  * structured interviewing, NACE on skills-based hiring, and the AI hiring laws.
  */
@@ -69,23 +70,33 @@ export const METHOD_SOURCES: MethodSource[] = [
     rule: 'The Rubric check passes at 75% coverage, warns from 65%, and fails below that.'
   },
   {
+    id: 'jobscan2025',
+    name: 'Recruiter survey',
+    publisher: 'Jobscan, State of the Job Search 2025',
+    url: 'https://www.jobscan.co/state-of-the-job-search',
+    evidence: 'Vendor data',
+    claim:
+      'A random sample of 384 recruiters directly involved in hiring, surveyed in February and March 2025: 58% are impressed by measurable achievements on a resume, and 55% appreciate a resume tailored to the job description.',
+    rule: 'Quantified achievements carry heavy weight, and a number counts only when it states a result: codes and standards such as ISO 26262 or A2 do not.'
+  },
+  {
     id: 'atsstats',
-    name: 'ATS statistics',
-    publisher: 'Coversentry (2026), compiling EDLIGO and Jobscan',
+    name: 'ATS rejection causes',
+    publisher: 'EDLIGO (2025), compiled by Coversentry (2026)',
     url: 'https://www.coversentry.com/ats-statistics',
     evidence: 'Vendor data',
     claim:
-      'Compiles EDLIGO’s 2025 analysis of 1,000 rejected resumes — 23% parsing errors, and 43% of rejections unrelated to qualifications — with Jobscan’s 2025 survey of 384 recruiters, where measurable achievements rank first at 58.2% and a tailored resume second at 55.3%.',
-    rule: 'ATS parsing and quantified achievements carry the heaviest weight, and the ATS check asks for the job title in the headline.'
+      'EDLIGO’s analysis of 1,000 rejected resumes across Workday, Taleo and Greenhouse attributes 23% of rejections to parsing errors, 12% to formatting and 8% to knockout filters.',
+    rule: 'ATS parsing carries heavy weight, and the ATS check asks for the job title in the headline.'
   },
   {
     id: 'ladders',
     name: 'Eye-tracking study',
-    publisher: 'Ladders (2018), with a note on the replication',
+    publisher: 'Ladders (2018)',
     url: 'https://www.theladders.com/static/images/basicSite/pdfs/TheLadders-EyeTracking-StudyC2.pdf',
     evidence: 'Industry study',
     claim:
-      'Recruiters give the first screen of a resume about 7.4 seconds, up from six seconds in 2012, and look at the top of the first page first. The sample was small — 30 recruiters — and a 2024 replication (n=114) found longer total reading time while confirming the top-of-page-first pattern.',
+      'Recruiters give the first screen of a resume about 7.4 seconds, up from six seconds in 2012, and spend most of it on job titles and the top of the first page. The 2018 report does not state its sample size; the 2012 study it updates followed 30 recruiters over ten weeks.',
     rule: 'The skim check reads only the headline, the summary and the newest role, because that is the part read first.'
   },
   {
@@ -143,8 +154,57 @@ export const METHOD_SOURCES: MethodSource[] = [
     url: 'https://www.nyc.gov/site/dca/about/automated-employment-decision-tools.page',
     evidence: 'Regulation',
     claim:
-      'An automated employment decision tool needs an independent bias audit within the past year, a public summary of the results and notice to candidates at least ten business days before use; enforcement began on 5 July 2023.',
+      'An automated employment decision tool needs an independent bias audit within the past year, a public summary of the results and notice to candidates at least ten business days before use; enforcement began on 5 July 2023. A New York State Comptroller audit published on 2 December 2025 found the city’s enforcement ineffective.',
     rule: 'The blind-screening view shows what a redacted read looks like, and personal details are judged per market.'
+  },
+  {
+    id: 'il3773',
+    name: 'AI in employment decisions',
+    publisher: 'Illinois HB 3773, amending the Illinois Human Rights Act',
+    url: 'https://www.ilga.gov/legislation/BillStatus.asp?DocNum=3773&GAID=17&DocTypeID=HB&SessionID=112&GA=103',
+    evidence: 'Regulation',
+    claim:
+      'Since 1 January 2026 an Illinois employer may not use AI that has the effect of discriminating on a protected class, or use ZIP codes as a proxy for one, in recruitment and hiring, and must notify candidates when AI is used.',
+    rule: 'US: a city and state are enough on the page; a ZIP code or street address is noted.'
+  },
+  {
+    id: 'co189',
+    name: 'Automated decision-making technology',
+    publisher: 'Colorado SB 26-189',
+    url: 'https://leg.colorado.gov/bills/sb26-189',
+    evidence: 'Regulation',
+    claim:
+      'Signed on 14 May 2026 and in force from 1 January 2027, it replaces the 2024 Colorado AI Act: automated tools that materially influence consequential decisions, employment among them, need notice, disclosure and human review or reconsideration.',
+    rule: 'Hiring tools must explain themselves: the score here lists every check and weight it uses.'
+  },
+  {
+    id: 'agg',
+    name: 'Photo and personal details in Germany',
+    publisher: 'Allgemeines Gleichbehandlungsgesetz (AGG) and the Antidiskriminierungsstelle des Bundes',
+    url: 'https://www.antidiskriminierungsstelle.de/SharedDocs/downloads/DE/publikationen/AnonymBewerbung/leitfaden_anonymisierte_bewerbungsverfahren.pdf',
+    evidence: 'Regulation',
+    claim:
+      'Since 2006 a German employer may not require an application photo, which reveals characteristics the AGG protects; the federal anti-discrimination agency advises leaving out photo and age. Photos remain common in practice.',
+    rule: 'EMEA: photo and date of birth are optional and never scored.'
+  },
+  {
+    id: 'uae4',
+    name: 'Equality and non-discrimination',
+    publisher: 'UAE Federal Decree-Law No. 33 of 2021, Article 4',
+    url: 'https://u.ae/en/information-and-services/justice-safety-and-the-law/anti-discrimination-laws-and-policies',
+    evidence: 'Regulation',
+    claim:
+      'Bans discrimination in employment on race, colour, sex, religion, national or social origin and disability, while rules that raise the participation of UAE citizens in the labour market are not discrimination.',
+    rule: 'GCC: nationality and visa status stay required screening data; the photo is optional.'
+  },
+  {
+    id: 'ukrtw',
+    name: 'Right to work',
+    publisher: 'UK Home Office',
+    url: 'https://www.gov.uk/check-job-applicant-right-to-work',
+    evidence: 'Government guidance',
+    claim: 'An employer must check that a job applicant is allowed to work in the UK before employing them.',
+    rule: 'EMEA: an optional right-to-work line, printed only when you fill it in.'
   },
   {
     id: 'euai',
@@ -265,6 +325,24 @@ export function monthSpan(forStart: string, forEnd: string): Interval | null {
   if (!start || !end) return null;
   const endIndex = end.index + (isYearOnly(forEnd) ? 11 : 0);
   return { start: start.index, end: Math.max(start.index, endIndex) };
+}
+
+/**
+ * Whether a bullet states a result with a number. Names and codes that carry digits
+ * (ISO 26262, ASIL B, A2, Q3, MEB, HV2) and dates (in 2024, Mar 2021) are not results,
+ * so they are removed before the bullet is read for a quantity.
+ */
+export function isQuantified(line: string): boolean {
+  const text = String(line || '')
+    // Standards and regulations: ISO 26262:2018, ISO/IEC 27001, UN R155, ECE R13-H, SAE J3016, IEC 61508
+    .replace(/\b(?:ISO|IEC|IEEE|SAE|DIN|EN|UN|ECE|VDA|AEC|ASPICE)(?:\s*\/\s*[A-Z]+)*\s*[A-Z]?\s?[\d][\w.:/-]*/gi, ' ')
+    // Codes that start with letters and carry digits: A2, Q3, HV2, R155, MQB37W, ID.3
+    .replace(/\b[A-Za-z]+[.-]?\d[\w.-]*/g, ' ')
+    // Dates: month names with a year, years after a time word, and year ranges
+    .replace(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}\b/gi, ' ')
+    .replace(/\b(?:in|since|from|until|till|by|during|through|of|for|before|after)\s+(?:19|20)\d{2}\b/gi, ' ')
+    .replace(/\b(?:19|20)\d{2}\s*[–-]\s*(?:(?:19|20)?\d{2}|present|today)\b/gi, ' ');
+  return /%|€|\$|£|\b\d[\d,.]*\s*(?:k|m|bn|x)?\b|\b(?:hundreds?|thousands?|millions?|billions?|dozens?|doubled?|tripled?|halved)\b/i.test(text);
 }
 
 function resumeText(state: ResumeState): string {
@@ -413,7 +491,7 @@ export const REGION_PROFILES: Record<RegionId, RegionProfile> = {
     maxPages: 2,
     personal: 'mixed',
     personalNote:
-      'Two pages with month-and-year dates. A photo and date of birth are still customary in Germany, Austria and Switzerland, and are avoided in the UK and Ireland.',
+      'Two pages with month-and-year dates. In Germany a photo and date of birth are optional: the AGG bars employers from requiring them, though photos are still common. The UK and Ireland avoid both.',
     languageNote: 'State language levels: English, plus German or French for local roles.',
     languagePattern: /english|german|french|deutsch|français|spanish/i,
     referencesNote: 'References are usually listed as available on request, not with contact details.',
@@ -439,7 +517,7 @@ export const REGION_PROFILES: Record<RegionId, RegionProfile> = {
     maxPages: 3,
     personal: 'expected',
     personalNote:
-      'Gulf CVs normally state nationality, visa or residency status, current location and availability; a professional photo is customary.',
+      'Gulf CVs normally state nationality, visa or residency status, current location and availability; a professional photo is common but optional.',
     languageNote: 'State Arabic and English levels explicitly: Arabic can be a requirement in Saudi Arabia, English leads in the UAE private sector.',
     languagePattern: /arabic|english/i,
     referencesNote: 'Referees are often listed directly and can be contacted before an offer.',
@@ -500,7 +578,7 @@ const REGION_CHECKLISTS: Record<RegionId, { checklist: string[]; dateNote: strin
       'two pages at most, with month-and-year dates',
       'every employment gap accounted for',
       'language levels for the local market',
-      'photo and date of birth are customary in DACH and avoided in the UK and Ireland'
+      'photo and date of birth optional in Germany (AGG), avoided in the UK and Ireland'
     ],
     dateNote: 'Month and year on every role, so any gap can be read at a glance.'
   },
@@ -509,7 +587,8 @@ const REGION_CHECKLISTS: Record<RegionId, { checklist: string[]; dateNote: strin
       'one to two pages',
       'no photo, date of birth, nationality or marital status',
       'a summary rather than an objective statement',
-      'quantified bullets and the advert keywords in the posting’s own wording'
+      'quantified bullets and the advert keywords in the posting’s own wording',
+      'city and state only, no ZIP code or street address'
     ],
     dateNote: 'Month and year, or MM/YYYY.'
   },
@@ -517,6 +596,7 @@ const REGION_CHECKLISTS: Record<RegionId, { checklist: string[]; dateNote: strin
     checklist: [
       'two to three pages',
       'nationality, visa or residency status, current location and availability',
+      'a professional photo if you choose; it is not required',
       'Arabic and English levels stated explicitly',
       'referees listed and contactable before an offer'
     ],
@@ -658,8 +738,7 @@ const FACT_FIELDS = new Set([
   'certifications.expires',
   'certifications.link',
   'projects.name',
-  'projects.link',
-  'skills.label'
+  'projects.link'
 ]);
 
 const COLLECTION_KEYS: Array<{
@@ -1020,9 +1099,9 @@ export const REGION_GUIDES: RegionGuide[] = [
   {
     id: 'emea',
     label: 'EMEA',
-    tagline: 'Two pages, exact dates, DACH photo conventions',
+    tagline: 'Two pages, exact dates, photo optional',
     intro:
-      'Europe is not one market. Germany, Austria and Switzerland still expect a photo, a date of birth and strictly chronological dates, while the UK and Ireland follow anti-discrimination practice and avoid personal details. What every European reader shares is a taste for two tight pages, month-and-year dates and no unexplained gap.',
+      'Europe is not one market. Germany, Austria and Switzerland read strictly chronological dates and still often see a photo, though in Germany the AGG makes the photo optional; the UK and Ireland follow anti-discrimination practice and avoid personal details. What every European reader shares is a taste for two tight pages, month-and-year dates and no unexplained gap.',
     pageRange: 'one to two pages',
     criteria: [
       {
@@ -1035,9 +1114,9 @@ export const REGION_GUIDES: RegionGuide[] = [
       {
         title: 'Personal details',
         weightLabel: 'no points',
-        rule: 'A photo and date of birth are customary in DACH; the UK and Ireland avoid them. Either choice is defensible, so this is explained, never deducted.',
+        rule: 'In Germany a photo and date of birth are optional: the AGG bars employers from requiring them and the federal anti-discrimination agency advises leaving them out, though photos are still common. The UK and Ireland avoid them. Either choice is defensible, so this is explained, never deducted.',
         measured: 'Searched in name, headline, summary and location for nationality, date of birth, marital status or a photo reference.',
-        pass: 'Whatever the specific country expects: present for DACH, absent for the UK and Ireland.'
+        pass: 'Your choice for DACH; absent for the UK and Ireland.'
       },
       {
         title: 'Language levels',
@@ -1050,7 +1129,7 @@ export const REGION_GUIDES: RegionGuide[] = [
         title: 'Date convention',
         weightLabel: '−' + REGION_WEIGHTS.dates,
         rule: 'European readers scan for month and year. A bare year, such as 2019 instead of Mar 2019, hides a gap and reads as imprecise.',
-        measured: 'Counts roles whose start date carries no month name.',
+        measured: 'Counts roles whose start date is a bare year; 03/2021, 2021-03 and Mär 2021 all count as month and year.',
         pass: 'Every role starts with a month and a year.'
       },
       {
@@ -1059,6 +1138,13 @@ export const REGION_GUIDES: RegionGuide[] = [
         rule: '“References available on request” is the European norm; contact details of referees are not expected on the page.',
         measured: 'Not scored. Checked only so you know what this market wants.',
         pass: 'No referee block needed.'
+      },
+      {
+        title: 'Right to work',
+        weightLabel: 'no points',
+        rule: 'UK employers must check right to work before employing anyone, and applicants from outside the EU need a residence title that allows work in Germany. Stating your status up front saves a screening call.',
+        measured: 'Not scored. The optional Right to work field prints under your contact line when filled in.',
+        pass: 'Citizenship or permit stated, or left out for a local application.'
       }
     ],
     elsewhere: [
@@ -1070,7 +1156,7 @@ export const REGION_GUIDES: RegionGuide[] = [
       'two pages at most, with month-and-year dates',
       'every employment gap accounted for',
       'language levels for the local market',
-      'photo and date of birth are customary in DACH and avoided in the UK and Ireland'
+      'photo and date of birth optional in Germany (AGG), avoided in the UK and Ireland'
     ]
   },
   {
@@ -1108,6 +1194,13 @@ export const REGION_GUIDES: RegionGuide[] = [
         rule: 'US resumes do not list referees; they are requested at offer stage and sometimes not at all.',
         measured: 'Not scored. Checked only so you know what this market wants.',
         pass: 'No referee block needed.'
+      },
+      {
+        title: 'AI screening laws',
+        weightLabel: 'no points',
+        rule: 'NYC requires a yearly bias audit of automated hiring tools. Illinois, since 1 January 2026, bars AI with a discriminatory effect and the use of ZIP codes as a proxy, and requires notice. Colorado adds notice and human review from 1 January 2027. A city and state are all the page needs.',
+        measured: 'Not scored. A ZIP code or street address in the location is noted.',
+        pass: 'City and state only.'
       }
     ],
     elsewhere: [
@@ -1120,7 +1213,8 @@ export const REGION_GUIDES: RegionGuide[] = [
       'one to two pages',
       'no photo, date of birth, nationality or marital status',
       'a summary rather than an objective statement',
-      'quantified bullets and the advert keywords in the posting’s own wording'
+      'quantified bullets and the advert keywords in the posting’s own wording',
+      'city and state only, no ZIP code or street address'
     ]
   },
   {
@@ -1128,7 +1222,7 @@ export const REGION_GUIDES: RegionGuide[] = [
     label: 'GCC',
     tagline: 'Nationality, visa status and languages are screening data',
     intro:
-      'In the Gulf a CV is read as an administrative document as much as a professional one. Nationality, visa or residency status and availability decide sponsorship, quota and package before anyone reads a bullet. Two to three pages are normal, a professional photo is customary, and referees are often contacted before an offer.',
+      'In the Gulf a CV is read as an administrative document as much as a professional one. Nationality, visa or residency status and availability decide sponsorship, quota and package before anyone reads a bullet. UAE Labour Law (Article 4) bans discrimination on national origin but exempts rules that raise the employment of UAE citizens, which is why nationality stays relevant. Two to three pages are normal, a professional photo is common but optional, and referees are often contacted before an offer.',
     pageRange: 'two to three pages',
     criteria: [
       {
@@ -1168,6 +1262,7 @@ export const REGION_GUIDES: RegionGuide[] = [
     checklist: [
       'two to three pages',
       'nationality, visa or residency status, current location and availability',
+      'a professional photo if you choose; it is not required',
       'Arabic and English levels stated explicitly',
       'referees listed and contactable before an offer'
     ]
@@ -1303,8 +1398,8 @@ export const REGION_GUIDES: RegionGuide[] = [
         title: 'Referees',
         weightLabel: '−' + REGION_WEIGHTS.references,
         rule: 'Two or three named referees with contact details are expected, and they may be contacted before an offer, so warn them first.',
-        measured: 'Searched in the header and skills for references, referees, availability or notice period.',
-        pass: 'Referees, an availability date or a notice period stated.'
+        measured: 'Searched in the header and skills for references or referees. Availability alone does not count here.',
+        pass: 'Named referees, or referees available on request.'
       }
     ],
     elsewhere: [
@@ -1438,8 +1533,8 @@ function regionalAssessment(state: ResumeState, region: RegionProfile, pages: nu
     findings.push({
       status: photo ? 'pass' : 'warn',
       text: photo
-        ? 'A profile photo is attached, which is customary on a Gulf CV.'
-        : 'A professional photo is customary on Gulf CVs; ' + region.label + ' details in Profile takes one. Advice only, no points deducted.',
+        ? 'A profile photo is attached, which is common on a Gulf CV.'
+        : 'A professional photo is common on Gulf CVs but optional; ' + region.label + ' details in Profile takes one. Advice only, no points deducted.',
       action: photo ? undefined : fieldLink('profile.photo')
     });
   } else if (region.personal === 'avoid') {
@@ -1475,18 +1570,34 @@ function regionalAssessment(state: ResumeState, region: RegionProfile, pages: nu
 
   /* --- references and availability --- */
   if (region.id === 'gcc' || region.id === 'anz') {
+    /* ANZ wants named referees; in the Gulf an availability date or notice period counts too. */
     const hasRefs =
-      hasDetail(header + ' ' + skillsText, 'references') || Boolean(availability) || hasDetail(skillsText, 'availability');
+      hasDetail(header + ' ' + skillsText, 'references') ||
+      (region.id === 'gcc' && (Boolean(availability) || hasDetail(skillsText, 'availability')));
     if (!hasRefs) score -= REGION_WEIGHTS.references;
     findings.push({
       status: hasRefs ? 'pass' : 'warn',
       text: hasRefs
         ? region.referencesNote
-        : 'No referees, availability or notice period stated. ' + region.referencesNote,
+        : (region.id === 'anz' ? 'No referees stated. ' : 'No referees, availability or notice period stated. ') + region.referencesNote,
       action: hasRefs ? undefined : fieldLink(region.id === 'anz' ? 'skills' : 'profile.availability')
     });
   } else {
     findings.push({ status: 'info', text: region.referencesNote });
+  }
+
+  /* --- US: a city and state are enough; a ZIP code is what Illinois bars as a proxy --- */
+  if (region.id === 'us') {
+    const location = String(state.profile.location || '');
+    const zip = /\b\d{5}(?:-\d{4})?\b/.test(location);
+    const street = /\b\d+\s+\w+(?:\s+\w+)?\s+(?:street|st|avenue|ave|road|rd|boulevard|blvd|drive|dr|lane|ln|way|court|ct)\b/i.test(location);
+    if (zip || street) {
+      findings.push({
+        status: 'info',
+        text: 'Your location carries a ' + (zip ? 'ZIP code' : 'street address') + '; a city and state are enough on a US resume, and Illinois bars employers from using ZIP codes as a proxy for protected traits.',
+        action: fieldLink('profile.location')
+      });
+    }
   }
 
   /* --- date convention: EMEA reads month and year, not a bare year --- */
@@ -1670,7 +1781,7 @@ export function evaluateResume(state: ResumeState, options: EvaluateOptions = {}
     status: statusFor(atsScore),
     score: atsScore,
     summary: 'What an applicant tracking system can read from this resume.',
-    standard: 'Coversentry ATS statistics: 23% of rejections are parsing failures.',
+    standard: 'EDLIGO 2025 (compiled by Coversentry): 23% of 1,000 rejected resumes failed on parsing.',
     findings: atsFindings
   });
 
@@ -1769,7 +1880,7 @@ export function evaluateResume(state: ResumeState, options: EvaluateOptions = {}
 
   /* --- achievements --- */
   const allBullets = roles.reduce<string[]>((all, item) => all.concat(splitLines(item.highlights)), []);
-  const quantified = allBullets.filter((line) => /\d|%|€|\$|£|million|thousand|\bk\b/i.test(line)).length;
+  const quantified = allBullets.filter(isQuantified).length;
   const ratio = allBullets.length ? quantified / allBullets.length : 0;
   const bulletWords = allBullets.map((line) => line.split(/\s+/).filter(Boolean).length);
   const averageWords = bulletWords.length ? Math.round(bulletWords.reduce((a, b) => a + b, 0) / bulletWords.length) : 0;
@@ -1801,7 +1912,7 @@ export function evaluateResume(state: ResumeState, options: EvaluateOptions = {}
     status: allBullets.length ? statusFor(achievementScore) : 'fail',
     score: achievementScore,
     summary: 'Whether bullets show outcomes instead of duties.',
-    standard: 'Recruiters rank measurable achievements first, at 58.2% (Coversentry 2026).',
+    standard: 'Jobscan 2025 survey of 384 recruiters: 58% are impressed by measurable achievements, ahead of tailored resumes at 55%.',
     findings: achievementFindings
   });
 
@@ -1870,7 +1981,7 @@ export function evaluateResume(state: ResumeState, options: EvaluateOptions = {}
     status: statusFor(timelineScore),
     score: timelineScore,
     summary: 'Whether the dates add up, without unexplained gaps.',
-    standard: 'Coversentry ATS statistics: 23% of rejections are parsing failures, unreadable dates among them.',
+    standard: 'EDLIGO 2025 (compiled by Coversentry): 23% of 1,000 rejected resumes failed on parsing, unreadable dates among them.',
     findings: timelineFindings
   });
 

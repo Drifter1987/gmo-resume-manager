@@ -9,6 +9,23 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.18.0',
+    name: 'Scores read the real PDF, and the standards are re-checked',
+    summary: 'Two open tabs no longer overwrite each other, the length check counts the pages of the PDF you export, German and ISO dates are read correctly, only real results count as quantified, and every cited rule was re-checked against its primary source — with US, German, UAE and UK law added.',
+    notes: [
+      'Two tabs: a tab writes only when its own resume changed, follows another tab’s save live, and when both were edited at once keeps its own version and files the other in History.',
+      'Length: the length and regional checks count the pages of the exported PDF instead of estimating 520 words a page, which passed a three-page CV as two.',
+      'Dates: Mär, Mai, Okt, Dez and 2021-03 are read as their month rather than January. A gap is the months with no role between two jobs; EMEA notes gaps over two months and flags them over three.',
+      'Achievements: a bullet counts as quantified only when its number states a result. Standards and codes such as ISO 26262, ASIL B, A2 or Q3, and dates such as “in 2024”, no longer count.',
+      'Exports: the nationality, work authorisation and availability line now prints in the PDF and Word files too, not only in the preview, Markdown and text.',
+      'GCC: the photo is optional, as the score already treated it; the guide now cites UAE Labour Law Article 4. EMEA: the photo is described as optional under Germany’s AGG, and an optional Right to work field is available. ANZ: referees are checked on their own; an availability date no longer passes for them.',
+      'US: the guide covers Illinois HB 3773 (in force since 1 January 2026) and Colorado SB 26-189 (from 1 January 2027) beside NYC Local Law 144 and its December 2025 audit, and a ZIP code or street address in the location is noted.',
+      'Sources: the Jobscan survey of 384 recruiters is cited directly instead of through a compiler, the Ladders study states what its 2018 report does and does not say, and the unsourced “2024 replication” is gone.',
+      'Skill groups that exist in one market only (an ANZ referees line, say) are wording, not a fact mismatch.',
+      'The WebGL backdrop loads after the app instead of before it, cutting the main bundle from 1.16 MB to 0.70 MB. Builds install from a committed lockfile with npm ci, and the code typechecks under current TypeScript too.'
+    ]
+  },
+  {
     version: '2.17.3',
     name: 'A new build waits to be reloaded, and the repository stops growing',
     summary: 'The site is published from the workflow’s own artifact instead of a rebuilt bundle committed on every push, Vite is pinned so a deploy cannot drift, a new build asks before replacing the page, and the resume preview has a name for a screen reader.',

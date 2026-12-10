@@ -22,7 +22,7 @@ const PHOTO_OPTIONAL: RegionFieldSpec = {
   key: 'photo',
   label: 'Profile photo',
   placeholder: '',
-  hint: 'Customary in Germany, Austria and Switzerland and in parts of Asia and Latin America; avoided in the UK and Ireland. Optional here.',
+  hint: 'Optional. Still common in Germany, Austria and Switzerland and in parts of Asia and Latin America, though German law (AGG) lets no employer require it; avoided in the UK and Ireland.',
   required: false,
   kind: 'photo'
 };
@@ -31,7 +31,7 @@ const BIRTH_OPTIONAL: RegionFieldSpec = {
   key: 'dateOfBirth',
   label: 'Date of birth',
   placeholder: '14 March 1992',
-  hint: 'Still expected in DACH and common in parts of LATAM and APAC; optional, and never shown on a US or UK CV.',
+  hint: 'Optional. Still seen in DACH and parts of LATAM and APAC; Germany’s federal anti-discrimination agency advises leaving it out, and it is never shown on a US or UK CV.',
   required: false,
   kind: 'text'
 };
@@ -56,6 +56,14 @@ export const REGION_FIELDS: Record<RegionId, RegionFieldSpec[]> = {
       required: false,
       kind: 'text'
     },
+    {
+      key: 'workAuth',
+      label: 'Right to work',
+      placeholder: 'EU citizen · or · Requires a UK Skilled Worker visa',
+      hint: 'Optional. UK employers must check right to work before hiring, and applicants from outside the EU need a residence title that allows work in Germany. Leave it empty for a local application.',
+      required: false,
+      kind: 'text'
+    },
     BIRTH_OPTIONAL
   ],
   us: [],
@@ -64,8 +72,8 @@ export const REGION_FIELDS: Record<RegionId, RegionFieldSpec[]> = {
       key: 'photo',
       label: 'Profile photo',
       placeholder: '',
-      hint: 'A professional headshot is customary on Gulf CVs and expected by many employers.',
-      required: true,
+      hint: 'Optional. A professional headshot is common on Gulf CVs, but no law requires it and it is not scored.',
+      required: false,
       kind: 'photo'
     },
     {
