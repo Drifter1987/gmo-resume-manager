@@ -20,6 +20,23 @@ type Style = 'normal' | 'bold' | 'italic' | 'bolditalic';
  * snapshot rides along in the document keywords so the PDF can be imported back.
  */
 export function buildPdf(state: ResumeState): Blob {
+  const doc = layoutPdf(state);
+  const p = state.profile;
+  doc.setProperties({
+    title: ascii((p.name || 'Resume') + ' - Resume'),
+    subject: pdfText(p.headline || ''),
+    creator: 'GMO Resume Manager',
+    keywords: DATA_MARKER + ':' + encodeSnapshot(state)
+  });
+  return doc.output('blob');
+}
+
+/** Pages the exported PDF really takes: the length check counts these, not words. */
+export function pdfPageCount(state: ResumeState): number {
+  return layoutPdf(state).getNumberOfPages();
+}
+
+function layoutPdf(state: ResumeState): jsPDF {
   const pal = paletteFor(state);
   const INK = hexToRgb(pal.text) as RGB;
   const MUTED = hexToRgb(pal.muted) as RGB;
@@ -340,12 +357,5 @@ export function buildPdf(state: ResumeState): Blob {
     });
   }
 
-  doc.setProperties({
-    title: ascii((p.name || 'Resume') + ' - Resume'),
-    subject: pdfText(p.headline || ''),
-    creator: 'GMO Resume Manager',
-    keywords: DATA_MARKER + ':' + encodeSnapshot(state)
-  });
-
-  return doc.output('blob');
+  return doc;
 }
