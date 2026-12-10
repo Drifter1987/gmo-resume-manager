@@ -1010,7 +1010,7 @@ export const REGION_GUIDES: RegionGuide[] = [
         title: 'Page ceiling',
         weightLabel: '−' + REGION_WEIGHTS.pageOver + ' per page over',
         rule: 'European CVs run one to two pages. Three pages reads as an unfiltered career dump to a UK or German reviewer unless the role is academic.',
-        measured: 'Words in the resume divided by 520, rounded up, against the ceiling of two pages.',
+        measured: 'Pages of the exported PDF, against the ceiling of two pages.',
         pass: 'Two pages or fewer of resume text.'
       },
       {
@@ -1066,7 +1066,7 @@ export const REGION_GUIDES: RegionGuide[] = [
         title: 'Page ceiling',
         weightLabel: '−' + REGION_WEIGHTS.pageOver + ' per page over',
         rule: 'One page for early and mid-career, two for fifteen or more years of relevant experience. A third page is almost never appropriate.',
-        measured: 'Words in the resume divided by 520, rounded up, against the ceiling of two pages.',
+        measured: 'Pages of the exported PDF, against the ceiling of two pages.',
         pass: 'Two pages or fewer of resume text.'
       },
       {
@@ -1116,7 +1116,7 @@ export const REGION_GUIDES: RegionGuide[] = [
         title: 'Page ceiling',
         weightLabel: '−' + REGION_WEIGHTS.pageOver + ' per page over',
         rule: 'Two pages are normal and three are tolerated, especially at manager level: Gulf readers expect detailed role descriptions rather than aggressive pruning.',
-        measured: 'Words in the resume divided by 520, rounded up, against the ceiling of three pages.',
+        measured: 'Pages of the exported PDF, against the ceiling of three pages.',
         pass: 'Two or three pages of resume text.'
       },
       {
@@ -1165,7 +1165,7 @@ export const REGION_GUIDES: RegionGuide[] = [
         title: 'Page ceiling',
         weightLabel: '−' + REGION_WEIGHTS.pageOver + ' per page over',
         rule: 'Two to three pages are normal; Indian CVs in particular run long with academic detail and a full certification list.',
-        measured: 'Words in the resume divided by 520, rounded up, against the ceiling of three pages.',
+        measured: 'Pages of the exported PDF, against the ceiling of three pages.',
         pass: 'Two or three pages of resume text.'
       },
       {
@@ -1214,7 +1214,7 @@ export const REGION_GUIDES: RegionGuide[] = [
         title: 'Page ceiling',
         weightLabel: '−' + REGION_WEIGHTS.pageOver + ' per page over',
         rule: 'Two to three pages at experienced level, with detailed education and professional history rather than aggressive trimming.',
-        measured: 'Words in the resume divided by 520, rounded up, against the ceiling of three pages.',
+        measured: 'Pages of the exported PDF, against the ceiling of three pages.',
         pass: 'Two or three pages of resume text.'
       },
       {
@@ -1263,7 +1263,7 @@ export const REGION_GUIDES: RegionGuide[] = [
         title: 'Page ceiling',
         weightLabel: '−' + REGION_WEIGHTS.pageOver + ' per page over',
         rule: 'Two to three pages are normal; a one-page CV under-sells an experienced hire here as much as a four-page one over-sells.',
-        measured: 'Words in the resume divided by 520, rounded up, against the ceiling of three pages.',
+        measured: 'Pages of the exported PDF, against the ceiling of three pages.',
         pass: 'Two or three pages of resume text.'
       },
       {
@@ -1524,7 +1524,15 @@ function regionalAssessment(state: ResumeState, region: RegionProfile, pages: nu
 }
 
 
-export function evaluateResume(state: ResumeState): ScreeningReport {
+export interface EvaluateOptions {
+  /** Pages of the exported PDF, counted by the caller. Without it the length is estimated from words. */
+  pdfPages?: number;
+}
+
+/** Fallback only: roughly what the PDF fits on an A4 page at the default settings. */
+const WORDS_PER_PAGE = 400;
+
+export function evaluateResume(state: ResumeState, options: EvaluateOptions = {}): ScreeningReport {
   const p = state.profile;
   const checks: CheckResult[] = [];
   const roles = state.experience;
@@ -2034,12 +2042,15 @@ export function evaluateResume(state: ResumeState): ScreeningReport {
 
   /* --- length and format --- */
   const words = resumeText(state).split(/\s+/).filter(Boolean).length;
-  const pages = Math.max(1, Math.ceil(words / 520));
+  const measured = typeof options.pdfPages === 'number' && options.pdfPages > 0;
+  const pages = measured ? Math.round(options.pdfPages as number) : Math.max(1, Math.ceil(words / WORDS_PER_PAGE));
   const overPages = Math.max(0, pages - region.maxPages);
   const lengthFindings: Finding[] = [];
   lengthFindings.push({
     status: overPages ? 'warn' : 'pass',
-    text: `About ${words} words, roughly ${pages} page(s); ${region.label} CVs usually run ${region.pageRange}.`
+    text: measured
+      ? `${pages} page(s) in the exported PDF (${words} words); ${region.label} CVs usually run ${region.pageRange}.`
+      : `About ${words} words, roughly ${pages} page(s); ${region.label} CVs usually run ${region.pageRange}.`
   });
   lengthFindings.push({
     status: longest > 45 ? 'warn' : 'pass',
