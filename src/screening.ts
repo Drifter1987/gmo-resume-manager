@@ -188,6 +188,15 @@ export interface ScreeningReport {
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** German months whose first three letters differ from the English ones. */
+const MONTH_ALIASES: Record<string, number> = { mär: 2, mae: 2, mrz: 2, mai: 4, okt: 9, dez: 11 };
+
+function monthOf(word: string): number {
+  const key = word.slice(0, 3);
+  const english = MONTHS.indexOf(key);
+  if (english !== -1) return english;
+  return typeof MONTH_ALIASES[key] === 'number' ? MONTH_ALIASES[key] : -1;
+}
 
 function clamp(value: number, min = 0, max = 100): number {
   return Math.max(min, Math.min(max, value));
@@ -204,7 +213,10 @@ interface Point {
   open: boolean;
 }
 
-/** Parses "Mar 2021", "03/2021", "2021" and "Present". Returns a month index. */
+/**
+ * Parses "Mar 2021", "Mär 2021", "Okt. 2021", "03/2021", "03.2021", "2021-03", "2021" and
+ * "Present". Returns a month index.
+ */
 export function parseMonth(value: string | null | undefined): Point | null {
   const text = String(value || '').trim().toLowerCase();
   if (!text) return null;
@@ -213,10 +225,17 @@ export function parseMonth(value: string | null | undefined): Point | null {
     return { index: now.getFullYear() * 12 + now.getMonth(), open: true };
   }
 
-  const worded = text.match(/([a-z]{3,})\.?\s*,?\s*((?:19|20)\d{2})/);
+  const worded = text.match(/([a-zäöü]{3,})\.?\s*,?\s*((?:19|20)\d{2})/);
   if (worded) {
-    const month = MONTHS.indexOf(worded[1].slice(0, 3));
+    const month = monthOf(worded[1]);
     if (month !== -1) return { index: Number(worded[2]) * 12 + month, open: false };
+  }
+
+  // ISO order, year first: 2021-03 or 2021-03-15.
+  const iso = text.match(/\b((?:19|20)\d{2})[/.-](\d{1,2})\b/);
+  if (iso) {
+    const month = Number(iso[2]) - 1;
+    if (month >= 0 && month <= 11) return { index: Number(iso[1]) * 12 + month, open: false };
   }
 
   const numeric = text.match(/\b(\d{1,2})[/.-]((?:19|20)\d{2})\b/);
@@ -1043,7 +1062,7 @@ export const REGION_GUIDES: RegionGuide[] = [
       }
     ],
     elsewhere: [
-      'Timeline — unexplained gaps over six months, since European readers question them in the first call.',
+      'Timeline — gaps over two months between roles are noted and over three are flagged, since German readers question them in the first call.',
       'Recruiter skim — a headline that states the role and a summary of one short paragraph.',
       'Achievements — quantified bullets; DACH readers in particular expect precision.'
     ],
@@ -1472,7 +1491,7 @@ function regionalAssessment(state: ResumeState, region: RegionProfile, pages: nu
 
   /* --- date convention: EMEA reads month and year, not a bare year --- */
   if (region.id === 'emea' && state.experience.length) {
-    const bareYears = state.experience.filter((item) => item.start.trim() && !/[a-z]{3}/i.test(item.start)).length;
+    const bareYears = state.experience.filter((item) => isYearOnly(item.start)).length;
     if (bareYears) {
       score -= REGION_WEIGHTS.dates;
       findings.push({
@@ -1795,13 +1814,20 @@ export function evaluateResume(state: ResumeState, options: EvaluateOptions = {}
   ).length;
   const merged = mergedInterval(intervals);
   const totalYears = Math.round((merged.totalMonths / 12) * 10) / 10;
+  /* Months with no role between two roles: Oct to Feb leaves Nov, Dec and Jan, three.
+     German readers ask about gaps beyond two months and see three or more as critical,
+     so EMEA notes anything over two and warns over three; elsewhere over six warns. */
+  const gapRule = region.id === 'emea' ? { note: 2, warn: 3, words: 'two' } : { note: 6, warn: 6, words: 'six' };
   const gaps: string[] = [];
+  const shortGaps: number[] = [];
   for (let i = 1; i < merged.intervals.length; i += 1) {
     const from = merged.intervals[i - 1].end;
     const to = merged.intervals[i].start;
-    const gap = to - from;
+    const empty = to - from - 1;
     // A gap that falls inside a degree or a preparation year is covered time, not a hole.
-    if (gap > 6 && !overlapsStudy(study, from, to)) gaps.push(gap + ' months');
+    if (empty <= gapRule.note || overlapsStudy(study, from, to)) continue;
+    if (empty > gapRule.warn) gaps.push(empty + ' months');
+    else shortGaps.push(empty);
   }
 
   const timelineFindings: Finding[] = [];
@@ -1814,6 +1840,13 @@ export function evaluateResume(state: ResumeState, options: EvaluateOptions = {}
     timelineFindings.push({ status: 'warn', text: 'Cannot read dates for: ' + unknown.join(', ') + '.', target: 'experience' });
   }
   gaps.forEach((gap) => timelineFindings.push({ status: 'warn', text: 'A gap of ' + gap + ' between roles.', target: 'experience' }));
+  shortGaps.forEach((months) =>
+    timelineFindings.push({
+      status: 'info',
+      text: `A gap of ${months} months between roles: ${region.label} readers may ask, so have one line ready (job search, relocation, notice period).`,
+      target: 'experience'
+    })
+  );
   if (overlaps) {
     timelineFindings.push({
       status: 'info',
@@ -1821,12 +1854,12 @@ export function evaluateResume(state: ResumeState, options: EvaluateOptions = {}
       target: 'experience'
     });
   }
-  if (!gaps.length && intervals.length) {
+  if (!gaps.length && !shortGaps.length && intervals.length) {
     timelineFindings.push({
       status: 'pass',
       text: study.length
-        ? 'No gaps longer than six months: years filled by a degree, a course or preparation count as covered time.'
-        : 'No gaps longer than six months between roles.',
+        ? `No gaps longer than ${gapRule.words} months: years filled by a degree, a course or preparation count as covered time.`
+        : `No gaps longer than ${gapRule.words} months between roles.`,
       target: 'experience'
     });
   }
