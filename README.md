@@ -83,14 +83,18 @@ Live: https://drifter1987.github.io/gmo-resume-manager/
 - **Folding checks** — every check card collapses to its score, name and verdict; anything with a
   warning or a failure opens itself, and Expand all / Collapse all sit above the list.
 - **Published standards** — every check names the source behind it ("Based on: …"), from Jobscan's 75%
-  match target and the EDLIGO and Jobscan surveys Coversentry compiles, to the Ladders eye-tracking
-  study, Sackett et al. 2022 on structured-interview validity, NACE Job Outlook 2026 on skills-based
-  hiring, the ResumeGo length study, and NYC Local Law 144 with the EU AI Act. The scoring guide lists
+  match target and its 2025 survey of 384 recruiters, EDLIGO's rejection analysis, the Ladders
+  eye-tracking study, Sackett et al. 2022 on structured-interview validity, NACE Job Outlook 2026 on
+  skills-based hiring, the ResumeGo length study, NYC Local Law 144, Illinois HB 3773, Colorado
+  SB 26-189 and the EU AI Act, Germany's AGG on photos, UAE Labour Law Article 4 and the UK
+  right-to-work rules. The scoring guide lists
   them all with what each says, an evidence label — peer-reviewed, government guidance, industry study,
   vendor guidance, vendor data or regulation — and the rule it set. Their claims were re-checked against
   the sources in 2.15.0: NACE's figures were corrected, the EU AI Act date is now settled law (the AI
   Omnibus entered into force on 27 July 2026), and the Ladders and ResumeGo studies are described with
-  the limits of their samples. The guide also states what the research does not support: the "75% of
+  the limits of their samples. In 2.18.0 they were re-checked against primary sources again: the
+  Jobscan survey is cited directly, the unsourced "2024 replication" of the Ladders study is gone, and
+  the US, German, UAE and UK legal rules above were added. The guide also states what the research does not support: the "75% of
   resumes are rejected by an ATS" claim traces to a vendor that shut down in 2013 and is used nowhere in
   the app.
 - **Region scoring guide** — "How each region is scored", opened from Screening and from Settings, is one
