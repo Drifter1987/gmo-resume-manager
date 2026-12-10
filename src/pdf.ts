@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { DATA_MARKER, encodeSnapshot } from './data';
-import { visiblePhoto } from './fields';
+import { logisticsLine, visiblePhoto } from './fields';
 import { hexToRgb, paletteFor } from './palette';
 import type { ResumeState } from './types';
 import { ascii, dateRange, pdfText, splitLines, splitList } from './util';
@@ -233,6 +233,12 @@ export function buildPdf(state: ResumeState): Blob {
 
   const contact = [p.email, p.phone, p.location, p.website, p.linkedin].filter(Boolean).join('  |  ');
   if (contact) paragraph(contact, 8.5, 'normal', MUTED, 6, headerWidth);
+
+  /* Nationality, work authorisation and availability: screening data in the markets that
+     show those fields (the Gulf above all). The preview and the MD/TXT exports print this
+     line; the PDF left it out. */
+  const logistics = logisticsLine(state);
+  if (logistics) paragraph(logistics, 8.5, 'normal', MUTED, 6, headerWidth);
 
   /* Below the portrait, so the summary never starts in the space it occupies. */
   if (photoHeight) y = Math.max(y, MARGIN + photoHeight + 10);
