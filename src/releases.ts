@@ -9,6 +9,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.20.0',
+    name: 'Clear file names, a .json copy of every export, and control over region notes',
+    summary: 'Exports are named by profile, region and time, every export offers a .json copy that loads back exactly, region notes can be ignored and say whether they cost points, and any field or entry can be copied to the regions you choose.',
+    notes: [
+      'File names: resume_<profile>_<region>_<day>.<month>_<hh>.<mm>.<ss>, for example resume_Automotive_GCC_11.Dec_14.05.33.pdf.',
+      'After any export without a .json in it, the app asks whether to save a .json copy: this region only, or the whole profile with all its regions. Both load back and fill every field exactly as it was, photo included.',
+      'Importing a one-region .json: on a device with no resume of its own (the sample does not count) it becomes the only profile. Otherwise you choose: replace that region in the matching profile, replace all profiles with only this one, or cancel. The open resume is kept in History first.',
+      'Every note under a field says whether it affects the screening score of the region on screen. Ignore hides a note until that field or the other region’s value changes; a note that costs points stays as one line that says how many.',
+      'Sync: each field, the photo and each whole entry (a job, a degree, a certificate) has a Sync button while regions keep their own text. Tick the regions to copy it to; entries are matched by their identity, not their position.'
+    ]
+  },
+  {
     version: '2.19.0',
     name: 'Profiles: one resume per career direction',
     summary: 'Keep separate resumes, such as an automotive CV and a building-services CV, each with its own six regions, settings and photo, switch between them from the preview header, and back up each one, or all of them, in a file that restores byte for byte.',

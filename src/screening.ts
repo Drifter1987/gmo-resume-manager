@@ -768,6 +768,18 @@ export interface RegionFieldNote {
   text: string;
   /** The market to offer to open, when exactly one other market differs here. */
   region?: RegionId;
+  /**
+   * What this note is about, as values: the field here and in every market it names.
+   * Ignoring a note stores this, so an ignored note comes back by itself as soon as one
+   * of those values changes.
+   */
+  signature: string;
+  /** How the note bears on the score of the market on screen, said in the note itself. */
+  scoreImpact: string;
+  /** True when acting on the note would change the score of the market on screen. */
+  affectsScore: boolean;
+  /** The other markets this note names. */
+  regions: RegionId[];
 }
 
 function shortValue(value: string): string {
@@ -781,6 +793,16 @@ function joinRegionNames(labels: string[]): string {
   if (labels.length <= 1) return labels[0] || '';
   if (labels.length === 2) return labels[0] + ' and ' + labels[1];
   return labels.slice(0, -1).join(', ') + ' and ' + labels[labels.length - 1];
+}
+
+/** The text of one field, read by its editor path ("experience.2.highlights"). */
+function fieldValueAt(source: unknown, path: string): string {
+  let cursor: unknown = source;
+  for (const key of path.split('.')) {
+    if (cursor == null || typeof cursor !== 'object') return '';
+    cursor = (cursor as Record<string, unknown>)[key];
+  }
+  return cursor == null ? '' : typeof cursor === 'string' ? cursor : JSON.stringify(cursor);
 }
 
 /** "experience.2.highlights" → "experience.highlights", so one rule covers every entry. */
@@ -812,11 +834,18 @@ export function regionFieldNotes(state: ResumeState): RegionFieldNote[] {
 
   /* The market on screen first: a required field left empty is the one thing here that
      belongs under the field rather than in a list. */
+  const scored = REGION_PROFILES[active].personal === 'expected';
   missingRequiredFields(state).forEach((spec) => {
     notes.push({
       path: 'profile.' + spec.key,
       tone: 'warn',
-      text: `Required in ${activeLabel}: the CV is incomplete for this market without it.`
+      text: `Required in ${activeLabel}: the CV is incomplete for this market without it.`,
+      signature: active + '|required|' + spec.key,
+      scoreImpact: scored
+        ? `Affects the ${activeLabel} screening score: Regional fit −${REGION_WEIGHTS.personalRequired} while it is empty.`
+        : `Affects the ${activeLabel} Regional fit check.`,
+      affectsScore: true,
+      regions: []
     });
   });
 
@@ -905,6 +934,12 @@ export function regionFieldNotes(state: ResumeState): RegionFieldNote[] {
     const fact = FACT_FIELDS.has(plainFieldPath(path));
     const verb = several ? 'have ' : 'has ';
     const region = several ? undefined : first.region;
+    const hereValue = path === 'profile.photo' ? String(liveProfile.photo || '').length + ':' + String(liveProfile.photo || '').slice(-32) : fieldValueAt(live, path);
+    const signature =
+      active + '|' + path + '|' + hereValue + '|' +
+      list.map((item) => item.region + '=' + (path === 'profile.photo' ? item.value : item.missingEntry ? '\u0000' : item.value)).join('|');
+    const regions = group.map((item) => item.region);
+    const scoreImpact = `Does not affect the ${activeLabel} screening score: it scores the ${activeLabel} text only.`;
 
     /* The portrait never has its value quoted: the note says what the other market holds. */
     if (path === 'profile.photo' && !needs.length) {
@@ -912,7 +947,11 @@ export function regionFieldNotes(state: ResumeState): RegionFieldNote[] {
         path,
         tone: 'info',
         text: names + ' ' + verb + (first.value ? 'a different photo here.' : 'no photo here.'),
-        region
+        region,
+        signature,
+        scoreImpact,
+        affectsScore: false,
+        regions
       });
       return;
     }
@@ -934,7 +973,7 @@ export function regionFieldNotes(state: ResumeState): RegionFieldNote[] {
       text = names + ' ' + verb + 'different text here: “' + shortValue(first.value) + '”.';
     }
 
-    notes.push({ path, tone, text, region });
+    notes.push({ path, tone, text, region, signature, scoreImpact, affectsScore: false, regions });
   });
 
   return notes;
