@@ -2666,3 +2666,62 @@ label.dock-btn { cursor: pointer; user-select: none; }
   :root[data-color="bw"] .r-skill-label { color: #000; }
   :root[data-color="bw"] .r-section-title { border-bottom-color: #000; }
 }
+
+/* --- 2.20: sync a field or an entry to chosen regions, ignore a region note --- */
+.field.has-sync { position: relative; }
+.field.has-sync > .field-label { padding-right: 64px; }
+.sync-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--muted);
+  cursor: pointer;
+}
+.field.has-sync > .sync-btn { position: absolute; top: -2px; right: 0; }
+.sync-btn:hover { color: var(--gold); border-color: var(--gold); }
+.sync-btn:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.card-tools .sync-entry { align-self: center; margin-right: 4px; }
+
+.sync-menu {
+  position: absolute;
+  z-index: 60;
+  min-width: 220px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+}
+.sync-title { margin: 0 0 6px; font-weight: 700; color: var(--gold); }
+.sync-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+.sync-row.sync-all { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 3px; }
+.sync-row.is-off { opacity: 0.5; cursor: default; }
+.sync-state { margin-left: auto; font-size: 11px; color: var(--muted); }
+.sync-actions { display: flex; gap: 6px; margin-top: 8px; }
+
+.note-impact { color: var(--muted); font-style: italic; }
+.note-impact.is-scored { color: var(--danger); font-style: normal; font-weight: 600; }
+.field-region.is-ignored { opacity: 0.75; }
+.choice-actions { flex-direction: column; align-items: stretch; }
+.choice-actions .btn { justify-content: center; text-align: center; }
+.sync-menu .sync-row input[type="checkbox"] {
+  appearance: auto;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  accent-color: var(--green);
+}
+.sync-menu .sync-row span { white-space: nowrap; }

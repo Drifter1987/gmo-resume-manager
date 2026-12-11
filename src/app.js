@@ -2212,7 +2212,17 @@ function decorateRegionNotes() {
     notes = [];
   }
 
+  const ignored = readIgnored();
+  const live = new Set();
+
   notes.forEach((note) => {
+    const key = noteKey(note);
+    live.add(key);
+    const muted = ignored.has(key);
+    /* An ignored note that costs nothing disappears; one that costs points stays as a
+       single line, so the score is never lower without the builder saying why. */
+    if (muted && !note.affectsScore) return;
+
     // The photo control carries no data-path: it is found by its file input.
     const control =
       note.path === 'profile.photo'
@@ -2224,11 +2234,20 @@ function decorateRegionNotes() {
     if (box.querySelector('.field-flag')) return;
 
     const el = document.createElement('span');
-    el.className = 'field-region is-' + note.tone;
+    el.className = 'field-region is-' + note.tone + (muted ? ' is-ignored' : '');
     el.id = 'note-' + controlId(note.path);
-    el.appendChild(document.createTextNode(note.text));
 
-    if (note.region) {
+    if (muted) {
+      el.appendChild(document.createTextNode('Ignored. ' + note.scoreImpact));
+    } else {
+      el.appendChild(document.createTextNode(note.text));
+      const impact = document.createElement('span');
+      impact.className = 'note-impact' + (note.affectsScore ? ' is-scored' : '');
+      impact.textContent = ' ' + note.scoreImpact;
+      el.appendChild(impact);
+    }
+
+    if (note.region && !muted) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'link-btn';
@@ -2238,9 +2257,27 @@ function decorateRegionNotes() {
       el.appendChild(button);
     }
 
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'link-btn note-ignore';
+    toggle.dataset.action = muted ? 'unignore-note' : 'ignore-note';
+    toggle.dataset.noteKey = key;
+    toggle.textContent = muted ? 'Show again' : 'Ignore';
+    toggle.title = muted
+      ? 'Show this note again'
+      : 'Hide this note until this field or the other region changes';
+    el.appendChild(document.createTextNode(' '));
+    el.appendChild(toggle);
+
     box.appendChild(el);
     describeWith(control, el.id);
   });
+
+  /* An ignored note whose values changed is a different note now: forget the old one. */
+  const kept = new Set([...ignored].filter((key) => live.has(key)));
+  if (kept.size !== ignored.size) writeIgnored(kept);
+
+  decorateSyncButtons(panel);
 }
 
 function sectionForPath(path) {
@@ -3443,15 +3480,47 @@ const EXPORT_FORMATS = {
 const exportSelection = { pdf: true, docx: false, png: false, txt: false, md: false, json: false };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
-function exportBaseName() {
+const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "11.dec.2026-14.05": the stamp the backup files have always carried. */
+function backupStamp() {
   const now = new Date();
   const dd = String(now.getDate()).padStart(2, '0');
-  const mmm = MONTHS[now.getMonth()];
-  const yyyy = now.getFullYear();
   const hh = String(now.getHours()).padStart(2, '0');
   const mm = String(now.getMinutes()).padStart(2, '0');
-  const name = (state.profile.name || 'resume').trim().replace(/[\\/:*?"<>|]/g, '') || 'resume';
-  return name + '_' + dd + '.' + mmm + '.' + yyyy + '-' + hh + '.' + mm;
+  return dd + '.' + MONTHS[now.getMonth()] + '.' + now.getFullYear() + '-' + hh + '.' + mm;
+}
+
+/** A name part safe in every file system: spaces become dashes, separators are dropped. */
+function namePart(text, fallback) {
+  const part = String(text || '')
+    .trim()
+    .replace(/[\\/:*?"<>|_]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, '-');
+  return part || fallback;
+}
+
+/** "resume_Automotive_GCC_11.Dec_14.05.33": profile, market and the moment of export. */
+function exportBaseName() {
+  const now = new Date();
+  const two = (n) => String(n).padStart(2, '0');
+  return (
+    'resume_' +
+    namePart(profileName(activeProfileId), 'Profile') +
+    '_' +
+    (REGION_LABELS[currentRegion()] || 'EMEA') +
+    '_' +
+    two(now.getDate()) +
+    '.' +
+    MONTH_LABELS[now.getMonth()] +
+    '_' +
+    two(now.getHours()) +
+    '.' +
+    two(now.getMinutes()) +
+    '.' +
+    two(now.getSeconds())
+  );
 }
 
 function selectedKinds() {
@@ -3543,25 +3612,30 @@ async function exportDownload() {
   try {
     const files = await buildExportFiles();
     if (!files.length) return;
+    const base = files[0].name.replace(/(-\d+)?\.[a-z]+$/i, '');
+    const withJson = files.some((file) => fileKind(file.name) === 'json');
 
     if (files.length === 1) {
       await deliverFile(files[0], fileKind(files[0].name));
       /* The JSON export carries the whole resume, so it counts as a backup of everything
          except the original-copy portrait. */
-      if (fileKind(files[0].name) === 'json') recordBackup();
+      if (withJson) recordBackup();
+      else await offerJsonCopy(base);
       return;
     }
 
-    const zipName = exportBaseName() + '.zip';
+    const zipName = base + '.zip';
     const zip = await zipFiles(files);
     const zipFile = new File([zip], zipName, { type: 'application/zip' });
 
-    if (files.some((file) => fileKind(file.name) === 'json')) recordBackup();
-    if (await tryShare([zipFile], zipName)) return;
+    if (withJson) recordBackup();
 
-    const result = await saveBlob(zip, zipName);
-    if (result === 'downloaded') toast(files.length + ' files saved as ' + zipName);
-    else if (result === 'opened') showExportSheet(zip, zipName, 'zip', [zipFile]);
+    if (!(await tryShare([zipFile], zipName))) {
+      const result = await saveBlob(zip, zipName);
+      if (result === 'downloaded') toast(files.length + ' files saved as ' + zipName);
+      else if (result === 'opened') showExportSheet(zip, zipName, 'zip', [zipFile]);
+    }
+    if (!withJson) await offerJsonCopy(base);
   } catch (error) {
     console.error(error);
     toast('Could not create the export: ' + (error && error.message ? error.message : 'unknown error'), true);
@@ -3607,7 +3681,7 @@ async function exportFullBackup(profileId) {
     }
     const subject = id === activeProfileId ? state : normalize(JSON.parse(raw));
     const several = readProfiles().list.length > 1;
-    const stamp = exportBaseName().split('_').slice(1).join('_');
+    const stamp = backupStamp();
     const name =
       slugify(subject.profile.name || 'resume') +
       (several ? '-' + slugify(profileName(id)) : '') +
@@ -3651,6 +3725,11 @@ function importFile(file) {
         }
         if (record && record.kind === 'all-profiles') {
           restoreAllProfiles(record);
+          resetInput();
+          return;
+        }
+        if (isRegionRecord(record)) {
+          await importRegionRecord(record);
           resetInput();
           return;
         }
@@ -3701,6 +3780,12 @@ function applyPastedJson() {
   const record = parsed && typeof parsed === 'object' ? parsed : {};
   if (record.kind === 'all-profiles') {
     if (restoreAllProfiles(record) && area) area.value = '';
+    return;
+  }
+  if (isRegionRecord(record)) {
+    importRegionRecord(record).then((done) => {
+      if (done && area) area.value = '';
+    });
     return;
   }
   const data = record.data && typeof record.data === 'object' ? record.data : record;
@@ -3774,6 +3859,521 @@ async function runVerify() {
   if (button) button.disabled = false;
 }
 
+/* -------------------------------------------------------------------- */
+/* choice dialog, .json copies, region import, ignore, sync to regions  */
+/* -------------------------------------------------------------------- */
+
+/**
+ * A small modal with a title, a few lines and one button per choice. Resolves with the
+ * chosen value, or null when it is closed with Escape, the backdrop or Cancel.
+ */
+function choiceDialog({ title, lines, choices }) {
+  return new Promise((resolve) => {
+    const previous = document.getElementById('choice-dialog');
+    if (previous) previous.remove();
+    const sheet = document.createElement('div');
+    sheet.id = 'choice-dialog';
+    sheet.className = 'sheet';
+    sheet.innerHTML = `
+      <div class="sheet-card choice-card" role="dialog" aria-modal="true" aria-labelledby="choice-title" tabindex="-1">
+        <p class="sheet-title" id="choice-title">${esc(title)}</p>
+        ${(lines || []).map((line) => `<p class="sheet-lead">${esc(line)}</p>`).join('')}
+        <div class="sheet-actions choice-actions">
+          ${choices
+            .map(
+              (choice, index) =>
+                `<button class="btn${choice.primary ? ' btn-primary' : choice.ghost ? ' btn-ghost' : ''}" type="button" data-choice="${index}">${esc(choice.label)}</button>`
+            )
+            .join('')}
+        </div>
+      </div>`;
+    const finish = (value) => {
+      document.removeEventListener('keydown', onKey);
+      sheet.remove();
+      resolve(value);
+    };
+    const onKey = (event) => {
+      if (event.key === 'Escape') finish(null);
+    };
+    sheet.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-choice]');
+      if (button) {
+        const choice = choices[Number(button.dataset.choice)];
+        finish(choice && choice.value !== undefined ? choice.value : null);
+        return;
+      }
+      if (event.target === sheet) finish(null);
+    });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(sheet);
+    const first = sheet.querySelector('.btn-primary') || sheet.querySelector('[data-choice]');
+    if (first) first.focus({ preventScroll: true });
+  });
+}
+
+/** The live document with its own market's text stored too, so a copy of it is complete. */
+function completeState(source) {
+  const copy = JSON.parse(JSON.stringify(source));
+  if (!copy.settings.syncRegions) {
+    if (!copy.regions) copy.regions = {};
+    copy.regions[copy.settings.region] = captureContent(copy);
+  }
+  return copy;
+}
+
+/**
+ * One market of one profile as a .json: the market's text, the settings and both copies of
+ * the portrait. Loading it back fills every input field of that market exactly as it was.
+ */
+function regionJson(source) {
+  const data = JSON.parse(JSON.stringify(source));
+  const region = data.settings.region;
+  data.regions = { [region]: captureContent(data) };
+  return JSON.stringify(
+    {
+      app: 'gmo-resume-manager',
+      kind: 'region',
+      schema: 2,
+      version: APP_VERSION,
+      exportedAt: new Date().toISOString(),
+      profile: { id: activeProfileId, name: profileName(activeProfileId) },
+      region,
+      data
+    },
+    null,
+    2
+  );
+}
+
+/** Asked after an export that has no .json in it. */
+async function offerJsonCopy(base) {
+  const label = profileName(activeProfileId) + ' ' + (REGION_LABELS[currentRegion()] || '');
+  const choice = await choiceDialog({
+    title: 'Save a .json copy?',
+    lines: [
+      'A .json loads back into the app and fills every field exactly as it is now.',
+      'This region: ' + label + ' only. Whole profile: ' + profileName(activeProfileId) + ' with all its regions.'
+    ],
+    choices: [
+      { label: 'This region (' + label + ')', value: 'region', primary: true },
+      { label: 'Whole profile', value: 'profile' },
+      { label: 'No thanks', value: null, ghost: true }
+    ]
+  });
+  if (!choice) return;
+  const name =
+    choice === 'region'
+      ? base + '.json'
+      : base.replace('_' + (REGION_LABELS[currentRegion()] || '') + '_', '_all-regions_') + '.json';
+  const text = choice === 'region' ? regionJson(state) : toJson(completeState(state));
+  await deliverFile(new File([text], name, { type: 'application/json' }), 'json');
+}
+
+/** True when any profile holds a resume of its own: empty ones and the sample do not count. */
+function hasRealProfiles() {
+  const empty = contentSignature(captureContent(emptyState()));
+  const sample = contentSignature(captureContent(normalize(exampleState())));
+  const own = (content) => {
+    const signature = contentSignature(captureContent(normalize(content)));
+    return signature !== empty && signature !== sample;
+  };
+  return readProfiles().list.some((item) => {
+    const raw = profileRaw(item.id);
+    if (!raw) return false;
+    try {
+      const data = normalize(JSON.parse(raw));
+      if (own(data)) return true;
+      return Object.keys(data.regions || {}).some((id) => own(Object.assign({}, data, data.regions[id])));
+    } catch (error) {
+      return false;
+    }
+  });
+}
+
+/** Stores one market's text in a resume, leaving every other market as it is. */
+function putRegion(target, region, content) {
+  if (!target.regions) target.regions = {};
+  if (target.settings.syncRegions) {
+    /* One text for every market until now: each keeps that text, this one gets the file's. */
+    REGION_IDS.forEach((id) => {
+      if (!target.regions[id]) target.regions[id] = captureContent(target);
+    });
+    target.settings.syncRegions = false;
+  } else {
+    target.regions[target.settings.region] = captureContent(target);
+  }
+  target.regions[region] = JSON.parse(JSON.stringify(content));
+  if (target.settings.region === region) adoptContent(target, content);
+}
+
+/** Replaces every profile on this device with the one in the file. */
+function replaceAllWithRecord(record) {
+  snapshotQuietly();
+  const data = normalize(record.data);
+  if (REGION_IDS.indexOf(record.region) !== -1) data.settings.region = record.region;
+  const file = record.profile || {};
+  const id = typeof file.id === 'string' && file.id ? file.id : 'main';
+  const name = String(file.name || 'My resume').slice(0, 40);
+  const old = readProfiles();
+  try {
+    old.list.forEach((item) => window.localStorage.removeItem(profileSlotKey(item.id)));
+    window.localStorage.removeItem(profileSlotKey(id));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    writeProfiles({ active: id, list: [{ id, name }] });
+  } catch (error) {
+    toast('Could not import: storage is full or unavailable', true);
+    return;
+  }
+  adoptStoredState();
+  goTo('profile');
+  toast('Loaded ' + name + ' ' + (REGION_LABELS[data.settings.region] || '') + ' — the previous resume is in History');
+}
+
+/** Loads a one-market .json: into that market of a profile, or as the only profile. */
+async function importRegionRecord(record) {
+  const region = record.region;
+  const label = REGION_LABELS[region] || region;
+  const file = record.profile || {};
+  const content = captureContent(normalize(record.data));
+
+  if (!hasRealProfiles()) {
+    replaceAllWithRecord(record);
+    return true;
+  }
+
+  const meta = readProfiles();
+  const wanted = String(file.name || '').trim().toLowerCase();
+  const target =
+    meta.list.find((item) => item.id === file.id) ||
+    meta.list.find((item) => item.name.trim().toLowerCase() === wanted) ||
+    meta.list.find((item) => item.id === activeProfileId);
+  const others = meta.list.length;
+
+  const choice = await choiceDialog({
+    title: 'Import ' + (file.name || 'profile') + ' · ' + label,
+    lines: [
+      'Option 1: replace the ' + label + ' text of ' + target.name + ' with this file. Its other regions and your other profiles stay as they are.',
+      'Option 2: replace all ' + others + (others === 1 ? ' profile' : ' profiles') + ' on this device with only this one. The open resume is kept in History first.'
+    ],
+    choices: [
+      { label: 'Option 1: replace ' + label + ' in ' + target.name, value: 'region', primary: true },
+      { label: 'Option 2: replace all profiles', value: 'all' },
+      { label: 'Cancel', value: null, ghost: true }
+    ]
+  });
+  if (!choice) return false;
+  if (choice === 'all') {
+    replaceAllWithRecord(record);
+    return true;
+  }
+
+  snapshotQuietly();
+  if (target.id === activeProfileId) {
+    putRegion(state, region, content);
+    save();
+    flushSave();
+    if (currentRegion() !== region) switchRegion(region);
+  } else {
+    try {
+      const raw = safeRead(profileSlotKey(target.id));
+      const data = raw ? normalize(JSON.parse(raw)) : emptyState();
+      putRegion(data, region, content);
+      window.localStorage.setItem(profileSlotKey(target.id), JSON.stringify(data));
+    } catch (error) {
+      toast('Could not import: storage is full or unavailable', true);
+      return false;
+    }
+    switchProfile(target.id);
+    if (currentRegion() !== region) switchRegion(region);
+  }
+  renderRegionPicker();
+  renderEditor();
+  renderPreview();
+  goTo('profile');
+  toast(label + ' of ' + target.name + ' replaced from the file — the previous version is in History');
+  return true;
+}
+
+function isRegionRecord(record) {
+  return Boolean(
+    record &&
+      record.kind === 'region' &&
+      record.data &&
+      typeof record.data === 'object' &&
+      record.data.profile &&
+      REGION_IDS.indexOf(record.region) !== -1
+  );
+}
+
+/* --- ignored notes --- */
+
+function ignoredKey() {
+  return 'gmoResumeManager.ignored.' + activeProfileId + '.v1';
+}
+
+function readIgnored() {
+  try {
+    const list = JSON.parse(window.localStorage.getItem(ignoredKey()) || '[]');
+    return new Set(Array.isArray(list) ? list.filter((item) => typeof item === 'string') : []);
+  } catch (error) {
+    return new Set();
+  }
+}
+
+function writeIgnored(set) {
+  try {
+    if (set.size) window.localStorage.setItem(ignoredKey(), JSON.stringify([...set]));
+    else window.localStorage.removeItem(ignoredKey());
+  } catch (error) {
+    /* storage unavailable: the note simply shows again */
+  }
+}
+
+function noteKey(note) {
+  return note.path + '#' + note.signature;
+}
+
+/* --- sync one field or one entry to chosen regions --- */
+
+const SYNC_COLLECTIONS = ['experience', 'education', 'certifications', 'projects', 'skills'];
+
+function syncablePath(path) {
+  if (!path) return false;
+  if (path.indexOf('profile.') === 0) return true;
+  return SYNC_COLLECTIONS.some((col) => new RegExp('^' + col + '\\.\\d+\\.').test(path));
+}
+
+function readPath(source, path) {
+  return path.split('.').reduce((cursor, key) => (cursor == null ? undefined : cursor[key]), source);
+}
+
+function syncFieldLabel(path) {
+  const control = document.querySelector('#editor-panel [data-path="' + path + '"]');
+  const box = control ? control.closest('.field, .check, .switch-row') : null;
+  const label = box ? box.querySelector('.field-label') : null;
+  return label ? label.textContent.replace(/\s+/g, ' ').trim() : path.split('.').pop();
+}
+
+/** Copies one field, or one whole entry, from the market on screen into the chosen ones. */
+function syncToRegions(spec, regions) {
+  const done = [];
+  const missing = [];
+  regions.forEach((id) => {
+    const copy = state.regions && state.regions[id];
+    if (!copy || id === currentRegion()) return;
+    if (spec.photo) {
+      copy.profile.photo = state.profile.photo;
+      copy.profile.photoFull = state.profile.photoFull;
+      done.push(id);
+      return;
+    }
+    if (spec.entry) {
+      const index = state[spec.col].findIndex((item) => item.id === spec.id);
+      if (index === -1) return;
+      const item = JSON.parse(JSON.stringify(state[spec.col][index]));
+      const list = copy[spec.col] || (copy[spec.col] = []);
+      const at = list.findIndex((other) => other.id === spec.id);
+      if (at === -1) list.splice(Math.min(index, list.length), 0, item);
+      else list[at] = item;
+      done.push(id);
+      return;
+    }
+    const value = JSON.parse(JSON.stringify(readPath(state, spec.path) == null ? '' : readPath(state, spec.path)));
+    if (spec.path.indexOf('profile.') === 0) {
+      setPath(copy, spec.path, value);
+      done.push(id);
+      return;
+    }
+    const [col, index, ...rest] = spec.path.split('.');
+    const item = state[col] && state[col][Number(index)];
+    const pair = item && (copy[col] || []).find((other) => other.id === item.id);
+    if (!pair) {
+      missing.push(id);
+      return;
+    }
+    setPath(pair, rest.join('.'), value);
+    done.push(id);
+  });
+  save();
+  if (regulationsOn()) decorateEditor();
+  else decorateRegionNotes();
+  renderRegionPicker();
+  const names = (list) => list.map((id) => REGION_LABELS[id]).join(', ');
+  let message = done.length ? spec.label + ' synced to ' + names(done) : 'Nothing synced';
+  if (missing.length) message += '. ' + names(missing) + ' ' + (missing.length === 1 ? 'has' : 'have') + ' no such entry — use Sync entry on the card';
+  toast(message, !done.length);
+}
+
+function closeSyncMenu() {
+  const menu = document.getElementById('sync-menu');
+  if (menu) menu.remove();
+}
+
+/** The small menu under a Sync button: one tick per other region, then Sync. */
+function openSyncMenu(button, spec) {
+  closeSyncMenu();
+  const live = contentSignature(captureContent(state));
+  const options = REGION_IDS.filter((id) => id !== currentRegion()).map((id) => {
+    const has = Boolean(state.regions && state.regions[id]);
+    let differs = false;
+    if (has) {
+      const copy = state.regions[id];
+      if (spec.photo) differs = String(copy.profile.photo || '') !== String(state.profile.photo || '');
+      else if (spec.entry) {
+        const item = state[spec.col].find((x) => x.id === spec.id);
+        const pair = (copy[spec.col] || []).find((x) => x.id === spec.id);
+        differs = JSON.stringify(item) !== JSON.stringify(pair);
+      } else if (spec.path.indexOf('profile.') === 0) {
+        differs = String(readPath(copy, spec.path) || '') !== String(readPath(state, spec.path) || '');
+      } else {
+        const [col, index, ...rest] = spec.path.split('.');
+        const item = state[col][Number(index)];
+        const pair = item && (copy[col] || []).find((x) => x.id === item.id);
+        differs = !pair || String(readPath(pair, rest.join('.')) || '') !== String(readPath(state, spec.path) || '');
+      }
+    }
+    return { id, has, differs };
+  });
+  void live;
+
+  const menu = document.createElement('div');
+  menu.id = 'sync-menu';
+  menu.className = 'sync-menu';
+  menu.setAttribute('role', 'dialog');
+  menu.setAttribute('aria-label', 'Sync ' + spec.label + ' to regions');
+  menu.innerHTML = `
+    <p class="sync-title">Sync “${esc(spec.label)}” to</p>
+    <label class="sync-row sync-all"><input type="checkbox" data-sync-all /> <span>All regions</span></label>
+    ${options
+      .map(
+        (option) => `<label class="sync-row${option.has ? '' : ' is-off'}">
+          <input type="checkbox" data-sync-region="${option.id}" ${option.has ? '' : 'disabled'} ${option.has && option.differs ? 'checked' : ''} />
+          <span>${esc(REGION_LABELS[option.id])}</span>
+          <span class="sync-state">${option.has ? (option.differs ? 'differs' : 'same') : 'no own text'}</span>
+        </label>`
+      )
+      .join('')}
+    <div class="sync-actions">
+      <button class="btn btn-sm btn-primary" type="button" data-sync-apply>Sync</button>
+      <button class="btn btn-sm btn-ghost" type="button" data-sync-cancel>Cancel</button>
+    </div>`;
+  document.body.appendChild(menu);
+
+  const rect = button.getBoundingClientRect();
+  const width = menu.offsetWidth;
+  menu.style.top = Math.round(window.scrollY + rect.bottom + 6) + 'px';
+  menu.style.left = Math.round(Math.max(8, Math.min(window.scrollX + rect.right - width, window.innerWidth - width - 8))) + 'px';
+
+  const boxes = () => [...menu.querySelectorAll('[data-sync-region]:not([disabled])')];
+  const all = menu.querySelector('[data-sync-all]');
+  const refreshAll = () => {
+    const list = boxes();
+    all.checked = list.length > 0 && list.every((box) => box.checked);
+    all.indeterminate = !all.checked && list.some((box) => box.checked);
+  };
+  refreshAll();
+  menu.addEventListener('change', (event) => {
+    if (event.target === all) boxes().forEach((box) => (box.checked = all.checked));
+    refreshAll();
+  });
+  menu.addEventListener('click', (event) => {
+    if (event.target.closest('[data-sync-cancel]')) {
+      closeSyncMenu();
+      button.focus({ preventScroll: true });
+      return;
+    }
+    if (event.target.closest('[data-sync-apply]')) {
+      const chosen = boxes()
+        .filter((box) => box.checked)
+        .map((box) => box.dataset.syncRegion);
+      closeSyncMenu();
+      if (!chosen.length) {
+        toast('Choose at least one region', true);
+        return;
+      }
+      syncToRegions(spec, chosen);
+    }
+  });
+  const first = menu.querySelector('input:not([disabled])');
+  if (first) first.focus({ preventScroll: true });
+}
+
+function bindSyncMenu() {
+  document.addEventListener('click', (event) => {
+    const menu = document.getElementById('sync-menu');
+    if (!menu) return;
+    if (menu.contains(event.target) || event.target.closest('[data-action="sync-open"]')) return;
+    closeSyncMenu();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeSyncMenu();
+  });
+}
+
+/** One Sync button per field and per entry, while each region keeps its own text. */
+function decorateSyncButtons(panel) {
+  panel.querySelectorAll('.sync-btn').forEach((el) => el.remove());
+  if (state.settings.syncRegions || !storedRegions().length) return;
+
+  panel.querySelectorAll('[data-path]').forEach((control) => {
+    const path = control.dataset.path;
+    if (!syncablePath(path) || path === 'profile.photo' || path === 'profile.photoFull') return;
+    const box = control.closest('.field');
+    if (!box || box.querySelector(':scope > .sync-btn')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sync-btn';
+    button.dataset.action = 'sync-open';
+    button.dataset.syncPath = path;
+    button.title = 'Copy this field to other regions';
+    button.textContent = '⇄ Sync';
+    box.classList.add('has-sync');
+    box.appendChild(button);
+  });
+
+  const photo = panel.querySelector('[data-photo-input]');
+  const photoBox = photo ? photo.closest('.field') : null;
+  if (photoBox && !photoBox.querySelector(':scope > .sync-btn')) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sync-btn';
+    button.dataset.action = 'sync-open';
+    button.dataset.syncPhoto = '1';
+    button.title = 'Copy this photo to other regions';
+    button.textContent = '⇄ Sync';
+    photoBox.classList.add('has-sync');
+    photoBox.appendChild(button);
+  }
+
+  panel.querySelectorAll('.card-head').forEach((head) => {
+    const tools = head.querySelector('.card-tools');
+    const remove = tools ? tools.querySelector('[data-action="remove"]') : null;
+    if (!remove || tools.querySelector('.sync-btn')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sync-btn sync-entry';
+    button.dataset.action = 'sync-open';
+    button.dataset.syncCol = remove.dataset.col;
+    button.dataset.syncId = remove.dataset.id;
+    button.title = 'Copy this whole entry to other regions';
+    button.textContent = '⇄ Sync entry';
+    tools.insertBefore(button, tools.firstChild);
+  });
+}
+
+function syncSpecFrom(button) {
+  if (button.dataset.syncPhoto) return { photo: true, label: 'Photo' };
+  if (button.dataset.syncCol) {
+    const col = button.dataset.syncCol;
+    const item = (state[col] || []).find((x) => x.id === button.dataset.syncId);
+    const title =
+      item && (item.role || item.title || item.degree || item.name || item.category || item.company || item.school || item.issuer);
+    return { entry: true, col, id: button.dataset.syncId, label: title ? String(title).slice(0, 40) : 'Entry' };
+  }
+  const path = button.dataset.syncPath;
+  return { path, label: syncFieldLabel(path) };
+}
+
 function handleAction(action, button) {
   /* A finding's direct link into the builder: "focus:<field path>" opens that field. */
   if (action.indexOf('focus:') === 0) {
@@ -3784,6 +4384,26 @@ function handleAction(action, button) {
   /* A per-field or per-market note offering to open the market it is about. A note under a
      field leaves the section alone; one on the Screening card goes to Profile, where the
      fields that market needs are filled in. */
+  if (action === 'sync-open') {
+    const menu = document.getElementById('sync-menu');
+    if (menu) {
+      closeSyncMenu();
+      return;
+    }
+    openSyncMenu(button, syncSpecFrom(button));
+    return;
+  }
+
+  if (action === 'ignore-note' || action === 'unignore-note') {
+    const set = readIgnored();
+    if (action === 'ignore-note') set.add(button.dataset.noteKey);
+    else set.delete(button.dataset.noteKey);
+    writeIgnored(set);
+    if (regulationsOn()) decorateEditor();
+    else decorateRegionNotes();
+    return;
+  }
+
   if (action.indexOf('open-region-') === 0) {
     const id = action.slice('open-region-'.length);
     if (REGION_IDS.indexOf(id) === -1) return;
@@ -4254,7 +4874,7 @@ async function exportAllProfiles() {
       const raw = profileRaw(item.id);
       return { id: item.id, name: item.name, active: item.id === meta.active, data: raw ? JSON.parse(raw) : emptyState() };
     });
-    const stamp = exportBaseName().split('_').slice(1).join('_');
+    const stamp = backupStamp();
     const name = slugify(state.profile.name || 'resume') + '-all-profiles_' + stamp + '.json';
     const text = JSON.stringify(
       { app: 'gmo-resume-manager', kind: 'all-profiles', schema: 2, version: APP_VERSION, exportedAt: new Date().toISOString(), profiles },
@@ -4763,6 +5383,7 @@ function bindEvents() {
   }
 
   bindRegionGuide();
+  bindSyncMenu();
 
   const regionBtn = document.getElementById('region-btn');
   if (regionBtn) {
