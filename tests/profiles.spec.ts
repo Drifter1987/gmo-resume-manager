@@ -157,25 +157,36 @@ test('one backup of all profiles restores every profile byte for byte', async ({
 
 test('a second tab follows a profile switch and never writes one profile into another', async ({ page, context }) => {
   const ids = await makeTwoProfiles(page);
+  const headline = page.locator('[data-path="profile.headline"]');
+  const MEP_HEADLINE = 'Mechanical Engineer · MEP and HVAC';
+
   await page.locator('#profile-select').selectOption(ids.automotive);
-  await page.waitForTimeout(300);
+  await expect(headline).not.toHaveValue(MEP_HEADLINE);
+  /* Wait until storage says Automotive is open, rather than for a fixed time: WebKit
+     hands localStorage to other pages later than Chromium does. */
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || '{}').active, PROFILES)).toBe(ids.automotive);
   const automotive = await storedRaw(page, ids.automotive);
 
   const other = await context.newPage();
   await other.goto('/');
   await expect(other.locator('#profile-select')).toHaveValue(ids.automotive);
+  await expect(other.locator('[data-path="profile.headline"]')).not.toHaveValue(MEP_HEADLINE);
 
   // The first tab opens MEP; the second follows instead of keeping Automotive on screen.
   await page.locator('#profile-select').selectOption(ids.mep);
+  await expect(headline).toHaveValue(MEP_HEADLINE);
   await expect(other.locator('#profile-select')).toHaveValue(ids.mep);
+  await expect(other.locator('[data-path="profile.headline"]')).toHaveValue(MEP_HEADLINE);
 
+  // Hiding the second tab flushes it; nothing it holds may land in either profile.
   await other.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await page.waitForTimeout(300);
+  await expect.poll(() => storedRaw(page, ids.automotive)).toBe(automotive);
+  await expect.poll(async () => JSON.parse((await storedRaw(page, ids.mep)) || '{}').profile?.headline).toBe(MEP_HEADLINE);
+  await expect(headline).toHaveValue(MEP_HEADLINE);
   expect(await storedRaw(page, ids.automotive)).toBe(automotive);
-  expect(await page.locator('[data-path="profile.headline"]').inputValue()).toBe('Mechanical Engineer · MEP and HVAC');
 });
 
 test('a single profile hides the picker', async ({ page }) => {
